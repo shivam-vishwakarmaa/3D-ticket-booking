@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import type { BookingState } from './booking/bookingStore';
 import { MAX_HELD_SEATS } from './booking/holdStore';
-import { holds, useHolds } from './booking/useHolds';
+import { booking, useBooking } from './booking/useBooking';
 import { HeldSeats } from './components/HeldSeats';
 import { PriceGuide } from './components/PriceGuide';
-import { SeatPanel } from './components/SeatPanel';
+import { SeatPanel, type SeatStatus } from './components/SeatPanel';
 import type { PriceCategoryId } from './venue/priceCategories';
 import { createSeatLayout } from './venue/seatLayout';
 import { describeSeat } from './venue/seatQueries';
@@ -17,7 +18,8 @@ export function App() {
   const layout = useMemo(() => createSeatLayout(venue), [venue]);
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [highlighted, setHighlighted] = useState<PriceCategoryId | null>(null);
-  const { seats: heldSeats } = useHolds();
+  const bookingState = useBooking();
+  const { isConnected, taken, seats: heldSeats } = bookingState;
   const seat = selectedSeat === null ? null : describeSeat(layout, selectedSeat);
 
   useEffect(() => {
@@ -41,6 +43,7 @@ export function App() {
               layout={layout}
               selectedSeat={selectedSeat}
               heldSeats={heldSeats}
+              takenSeats={taken}
               // Faded seats would spoil the view from a seat.
               highlighted={seat ? null : highlighted}
               onSelectSeat={setSelectedSeat}
@@ -52,10 +55,9 @@ export function App() {
           <SeatPanel
             seat={seat}
             price={venue.prices[seat.category]}
-            isHeld={heldSeats.includes(selectedSeat)}
-            isFull={heldSeats.length >= MAX_HELD_SEATS}
-            onHold={() => holds.hold(selectedSeat)}
-            onRelease={() => holds.release(selectedSeat)}
+            status={seatStatus(bookingState, selectedSeat)}
+            onHold={() => booking.hold(selectedSeat)}
+            onRelease={() => booking.release(selectedSeat)}
             onLeave={() => setSelectedSeat(null)}
           />
         ) : (
@@ -71,6 +73,7 @@ export function App() {
           {!seat && (
             <PriceGuide
               prices={venue.prices}
+              takenCount={isConnected ? taken.size : null}
               highlighted={highlighted}
               onHighlight={setHighlighted}
             />
@@ -80,4 +83,12 @@ export function App() {
       </main>
     </div>
   );
+}
+
+function seatStatus({ isConnected, taken, seats }: BookingState, seat: number): SeatStatus {
+  // Checked first, so a seat stays yours on screen until the server says no.
+  if (seats.includes(seat)) return 'held';
+  if (!isConnected) return 'connecting';
+  if (taken.has(seat)) return 'taken';
+  return seats.length >= MAX_HELD_SEATS ? 'limit-reached' : 'free';
 }

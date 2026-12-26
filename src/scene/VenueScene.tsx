@@ -28,6 +28,7 @@ interface VenueSceneProps {
   layout: SeatLayout;
   selectedSeat: number | null;
   heldSeats: readonly number[];
+  takenSeats: ReadonlySet<number>;
   highlighted: PriceCategoryId | null;
   onSelectSeat: (seat: number) => void;
 }
@@ -37,6 +38,7 @@ export default function VenueScene({
   layout,
   selectedSeat,
   heldSeats,
+  takenSeats,
   highlighted,
   onSelectSeat,
 }: VenueSceneProps) {
@@ -89,6 +91,7 @@ export default function VenueScene({
           layout={layout}
           selectedSeat={selectedSeat}
           heldSeats={heldSeats}
+          takenSeats={takenSeats}
           highlighted={highlighted}
         />
       </group>

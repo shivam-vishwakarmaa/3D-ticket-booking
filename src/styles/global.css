@@ -327,6 +327,22 @@ p {
   border-radius: 0.25rem;
 }
 
+.availability {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+  /* Lines up with the buttons above, which have a border. */
+  padding: 0 calc(0.5rem + 1px);
+  color: var(--text-muted);
+}
+
+.swatch-taken {
+  border: 1px solid var(--text-muted);
+  background: #1d202b;
+}
+
 .price {
   font-variant-numeric: tabular-nums;
 }

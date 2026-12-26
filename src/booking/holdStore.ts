@@ -13,8 +13,8 @@ export interface HoldState {
 export type HoldStore = ReturnType<typeof createHoldStore>;
 
 /**
- * Keeps track of the seats this person is holding. It lives outside React, and
- * components read it with useSyncExternalStore.
+ * The rules for one person's held seats. The seat server keeps one of these for
+ * each person.
  *
  * All seats share one deadline, set by the first seat. Otherwise, adding seats
  * one at a time would let someone keep a whole row forever.
@@ -25,7 +25,6 @@ export function createHoldStore() {
   const listeners = new Set<() => void>();
 
   const update = (next: HoldState) => {
-    // Always a new object, because React compares snapshots by reference.
     state = next;
     for (const listener of listeners) listener();
   };
@@ -84,10 +83,6 @@ export function createHoldStore() {
       const seats = state.seats.filter((held) => held !== seat);
       if (seats.length === 0) clearTimeout(timer);
       update({ ...state, seats, expiresAt: seats.length === 0 ? null : state.expiresAt });
-    },
-
-    dismissTimedOut() {
-      if (state.timedOut) update({ ...state, timedOut: false });
     },
   };
 }

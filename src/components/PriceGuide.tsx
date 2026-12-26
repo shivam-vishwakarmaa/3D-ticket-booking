@@ -3,12 +3,14 @@ import type { VenueConfig } from '../venue/types';
 
 interface PriceGuideProps {
   prices: VenueConfig['prices'];
+  /** Null until the server has said which seats are taken. */
+  takenCount: number | null;
   highlighted: PriceCategoryId | null;
   onHighlight: (category: PriceCategoryId | null) => void;
 }
 
 /** Explains the seat colours. Choosing a price fades all the other seats. */
-export function PriceGuide({ prices, highlighted, onHighlight }: PriceGuideProps) {
+export function PriceGuide({ prices, takenCount, highlighted, onHighlight }: PriceGuideProps) {
   return (
     <section className="panel price-guide" aria-labelledby="price-guide-title">
       <h2 id="price-guide-title">Choose a price to find its seats</h2>
@@ -29,6 +31,13 @@ export function PriceGuide({ prices, highlighted, onHighlight }: PriceGuideProps
             </li>
           );
         })}
+        <li className="availability">
+          <span className="swatch swatch-taken" />
+          <span>Taken</span>
+          <span className="price">
+            {takenCount === null ? 'Checking…' : `${takenCount.toLocaleString('en-IN')} seats`}
+          </span>
+        </li>
       </ul>
     </section>
   );
