@@ -19,6 +19,7 @@ npm run dev
 |---|---|
 | `npm run dev` | Starts the development server |
 | `npm run typecheck` | Checks types |
+| `npm test` | Runs the unit tests |
 | `npm run build` | Checks types and builds for production |
 | `npm run preview` | Serves the production build |
 
