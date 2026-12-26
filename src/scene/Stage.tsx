@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
+import { CanvasTexture, SRGBColorSpace } from 'three';
+import { drawPoster, type PosterDesign } from '../concerts/poster';
 import { STAGE } from './dimensions';
 import { LightBeam } from './LightBeam';
-import { createScreenArtwork } from './screenArtwork';
 
 const TOWER_X = STAGE.width / 2 - 0.5;
 const TOWER_Z = STAGE.depth / 2 - 0.5;
@@ -22,8 +23,8 @@ const BEAMS = [
 ] as const;
 
 /** Everything here is positioned relative to the centre of the stage. */
-export function Stage({ z }: { z: number }) {
-  const artwork = useMemo(createScreenArtwork, []);
+export function Stage({ z, poster }: { z: number; poster: PosterDesign }) {
+  const artwork = useMemo(() => createArtwork(poster), [poster]);
   useEffect(() => () => artwork.dispose(), [artwork]);
 
   return (
@@ -62,7 +63,7 @@ export function Stage({ z }: { z: number }) {
 }
 
 interface ScreenProps {
-  artwork: ReturnType<typeof createScreenArtwork>;
+  artwork: CanvasTexture;
   width: number;
   height: number;
   position: [x: number, y: number, z: number];
@@ -82,4 +83,17 @@ function Screen({ artwork, width, height, position, turn = 0 }: ScreenProps) {
       </mesh>
     </group>
   );
+}
+
+/** The concert's poster, as a picture that can be put on the screens. */
+function createArtwork(poster: PosterDesign): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
+  if (context) drawPoster(context, canvas.width, canvas.height, poster);
+
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
 }

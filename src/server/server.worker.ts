@@ -1,5 +1,5 @@
+import { findConcert } from '../concerts/concerts';
 import { createSeatLayout } from '../venue/seatLayout';
-import { findVenue } from '../venue/venues';
 import type { ClientMessage, ServerMessage } from './protocol';
 import { createSeatServer } from './seatServer';
 import { createStorage } from './storage';
@@ -14,8 +14,10 @@ interface Port {
   onmessage: ((event: MessageEvent<ClientMessage>) => void) | null;
 }
 
-const venue = findVenue(self.name);
-const storage = createStorage(venue.id);
+const concert = findConcert(self.name);
+if (!concert) throw new Error(`There is no concert called "${self.name}"`);
+const { venue } = concert;
+const storage = createStorage(concert.id);
 
 const starting = storage.load().then((saved) => {
   const server = createSeatServer({

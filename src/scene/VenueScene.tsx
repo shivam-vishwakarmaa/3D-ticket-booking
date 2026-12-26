@@ -1,5 +1,6 @@
 import { Canvas, type ThreeEvent } from '@react-three/fiber';
 import { useMemo } from 'react';
+import type { PosterDesign } from '../concerts/poster';
 import type { PriceCategoryId } from '../venue/priceCategories';
 import { nearestSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
@@ -28,6 +29,8 @@ const SEAT_REACH = 2.5;
 
 interface VenueSceneProps {
   venue: VenueConfig;
+  /** Shown on the screens beside the stage. */
+  poster: PosterDesign;
   layout: SeatLayout;
   view: View;
   yourSeats: readonly number[];
@@ -38,6 +41,7 @@ interface VenueSceneProps {
 
 export default function VenueScene({
   venue,
+  poster,
   layout,
   view,
   yourSeats,
@@ -97,7 +101,7 @@ export default function VenueScene({
 
       <group onClick={handleClick}>
         <Ground floor={venue.floor} />
-        <Stage z={venue.stageZ} />
+        <Stage z={venue.stageZ} poster={poster} />
         {venue.stands.map((stand) => (
           <Stand key={stand.id} floor={venue.floor} stand={stand} />
         ))}

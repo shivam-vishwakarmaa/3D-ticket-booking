@@ -9,15 +9,15 @@ export const chaos = createChaosStore();
 const stores = new Map<string, BookingStore>();
 
 /**
- * The booking for one venue. It stays open after switching to another venue, so
- * seats held there are still held on the way back.
+ * The booking for one concert. It stays open after leaving the page, so seats
+ * held there are still held on the way back.
  */
-export function getBookingStore(venueId: string): BookingStore {
-  let store = stores.get(venueId);
+export function getBookingStore(concertId: string): BookingStore {
+  let store = stores.get(concertId);
   if (!store) {
-    const connection = disturb(connectToServer(venueId), chaos.getSnapshot);
+    const connection = disturb(connectToServer(concertId), chaos.getSnapshot);
     store = createBookingStore(connection, getSession());
-    stores.set(venueId, store);
+    stores.set(concertId, store);
   }
   return store;
 }

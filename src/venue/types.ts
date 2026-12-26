@@ -48,7 +48,7 @@ export interface FloorBlocksConfig {
 export interface VenueConfig {
   id: string;
   name: string;
-  artist: string;
+  city: string;
   /** Centre of the stage. It is negative, as the stage is at the -z end. */
   stageZ: number;
   floor: Oval;

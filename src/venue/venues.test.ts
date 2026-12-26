@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STAGE } from '../scene/dimensions';
 import { PRICE_CATEGORIES } from './priceCategories';
 import { createSeatLayout } from './seatLayout';
-import { crescentArena, findVenue, VENUES } from './venues';
+import { VENUES } from './venues';
 
 /** The outer screens reach this far to each side of the stage. */
 const SCREEN_EDGE = 29;
@@ -47,12 +47,5 @@ describe.each(VENUES)('$name', (venue) => {
       expect(upper.baseHeight).toBeGreaterThan(lower.baseHeight + lower.rows * lower.rowRise);
       return upper;
     });
-  });
-});
-
-describe('findVenue', () => {
-  it('finds a venue by its id, or uses the first one', () => {
-    expect(findVenue('lantern-hall').name).toBe('Lantern Hall');
-    expect(findVenue('closed-down')).toBe(crescentArena);
   });
 });

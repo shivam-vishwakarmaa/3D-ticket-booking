@@ -1,34 +1,35 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import type { BookingState } from './booking/bookingStore';
-import { MAX_HELD_SEATS } from './booking/holdStore';
-import { useBooking } from './booking/useBooking';
-import { ChaosPanel } from './components/ChaosPanel';
-import { Checkout, type ShownBooking } from './components/Checkout';
-import { Comparison } from './components/Comparison';
-import { HeldSeats } from './components/HeldSeats';
-import type { SeatStatus } from './components/HoldButton';
-import { PriceGuide } from './components/PriceGuide';
-import { SceneBoundary } from './components/SceneBoundary';
-import { SeatBrowser } from './components/SeatBrowser';
-import { SeatFinder } from './components/SeatFinder';
-import { SeatPanel } from './components/SeatPanel';
-import { useFocus, VIEW_PANEL_ID } from './useFocus';
-import type { PriceCategoryId } from './venue/priceCategories';
-import { createSeatLayout } from './venue/seatLayout';
-import { seatName } from './venue/seatQueries';
-import type { VenueConfig } from './venue/types';
-import { ARENA, goBack, pickSeat, type View } from './view';
+import type { BookingState } from '../booking/bookingStore';
+import { MAX_HELD_SEATS } from '../booking/holdStore';
+import { useBooking } from '../booking/useBooking';
+import { ChaosPanel } from '../components/ChaosPanel';
+import { Checkout, type ShownBooking } from '../components/Checkout';
+import { Comparison } from '../components/Comparison';
+import { HeldSeats } from '../components/HeldSeats';
+import type { SeatStatus } from '../components/HoldButton';
+import { PriceGuide } from '../components/PriceGuide';
+import { SceneBoundary } from '../components/SceneBoundary';
+import { SeatBrowser } from '../components/SeatBrowser';
+import { SeatFinder } from '../components/SeatFinder';
+import { SeatPanel } from '../components/SeatPanel';
+import type { Concert } from '../concerts/concerts';
+import { useFocus, VIEW_PANEL_ID } from '../useFocus';
+import type { PriceCategoryId } from '../venue/priceCategories';
+import { createSeatLayout } from '../venue/seatLayout';
+import { seatName } from '../venue/seatQueries';
+import { ARENA, goBack, pickSeat, type View } from '../view';
 
 // Three.js is large, so the page text appears first and the 3D code loads after it.
-const VenueScene = lazy(() => import('./scene/VenueScene'));
+const VenueScene = lazy(() => import('../scene/VenueScene'));
 
-interface ConcertProps {
-  venue: VenueConfig;
+interface ConcertPageProps {
+  concert: Concert;
   isChaosOpen: boolean;
 }
 
-/** Everything about choosing and booking seats at one venue. */
-export function Concert({ venue, isChaosOpen }: ConcertProps) {
+/** Everything about choosing and booking seats for one concert. */
+export function ConcertPage({ concert, isChaosOpen }: ConcertPageProps) {
+  const { venue } = concert;
   const layout = useMemo(() => createSeatLayout(venue), [venue]);
   const [view, setView] = useState<View>(ARENA);
   const [highlighted, setHighlighted] = useState<PriceCategoryId | null>(null);
@@ -73,6 +74,7 @@ export function Concert({ venue, isChaosOpen }: ConcertProps) {
           <Suspense fallback={<p className="scene-loading">Loading the arena…</p>}>
             <VenueScene
               venue={venue}
+              poster={concert.poster}
               layout={layout}
               view={view}
               yourSeats={yourSeats}
@@ -166,7 +168,7 @@ export function Concert({ venue, isChaosOpen }: ConcertProps) {
       <SeatFinder dialog={finder} layout={layout} prices={venue.prices} onViewSeat={pick} />
       <Checkout
         dialog={checkout}
-        venue={venue}
+        concert={concert}
         layout={layout}
         shown={shownBooking}
         onBook={(requestId) => setShownBooking({ requestId })}

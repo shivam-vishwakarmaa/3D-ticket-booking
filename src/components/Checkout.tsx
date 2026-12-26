@@ -1,9 +1,10 @@
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { BoughtTicket } from '../booking/bookingStore';
 import { useBooking, useBookingStore } from '../booking/useBooking';
+import { type Concert, formatDate } from '../concerts/concerts';
 import { formatPrice } from '../venue/priceCategories';
 import { describeSeat, seatName } from '../venue/seatQueries';
-import type { SeatLayout, VenueConfig } from '../venue/types';
+import type { SeatLayout } from '../venue/types';
 import { Countdown } from './Countdown';
 
 /** A booking being made, by its request, or a ticket that already exists. */
@@ -11,7 +12,7 @@ export type ShownBooking = { requestId: number } | { ticketId: string };
 
 interface CheckoutProps {
   dialog: RefObject<HTMLDialogElement | null>;
-  venue: VenueConfig;
+  concert: Concert;
   layout: SeatLayout;
   /** The booking to show, or null to start a new one. */
   shown: ShownBooking | null;
@@ -22,13 +23,14 @@ interface CheckoutProps {
 /** Books the held seats, and then shows the ticket. */
 export function Checkout({
   dialog,
-  venue,
+  concert,
   layout,
   shown,
   onBook,
   onClose,
 }: CheckoutProps) {
   const booking = useBookingStore();
+  const { venue } = concert;
   const { seats: heldSeats, expiresAt, requests, tickets } = useBooking();
   const [name, setName] = useState('');
 
@@ -63,7 +65,7 @@ export function Checkout({
       onClose={onClose}
     >
       {ticket ? (
-        <TicketDetails ticket={ticket} venue={venue} layout={layout} />
+        <TicketDetails ticket={ticket} concert={concert} layout={layout} />
       ) : (
         <>
           <h2 id="checkout-title">Book your seats</h2>
@@ -137,11 +139,11 @@ function isBoughtBy(ticket: BoughtTicket, requestId: number | null): boolean {
 
 interface TicketDetailsProps {
   ticket: BoughtTicket;
-  venue: VenueConfig;
+  concert: Concert;
   layout: SeatLayout;
 }
 
-function TicketDetails({ ticket, venue, layout }: TicketDetailsProps) {
+function TicketDetails({ ticket, concert, layout }: TicketDetailsProps) {
   const title = useRef<HTMLHeadingElement>(null);
   // The button that had the focus is gone, so move it to the good news.
   useEffect(() => title.current?.focus(), []);
@@ -149,7 +151,7 @@ function TicketDetails({ ticket, venue, layout }: TicketDetailsProps) {
   return (
     <article className="ticket">
       <h2 id="checkout-title" ref={title} tabIndex={-1}>
-        You are going to see {venue.artist}
+        You are going to see {concert.artist}
       </h2>
       <dl>
         <div>
@@ -157,8 +159,14 @@ function TicketDetails({ ticket, venue, layout }: TicketDetailsProps) {
           <dd>{ticket.name}</dd>
         </div>
         <div>
+          <dt>Date</dt>
+          <dd>{formatDate(concert.date)}</dd>
+        </div>
+        <div>
           <dt>Venue</dt>
-          <dd>{venue.name}</dd>
+          <dd>
+            {concert.venue.name}, {concert.venue.city}
+          </dd>
         </div>
         <div>
           <dt>{ticket.seats.length === 1 ? 'Seat' : 'Seats'}</dt>

@@ -1,9 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 
-export async function openArena(page: Page, venue = '') {
+export async function openArena(page: Page, concert = 'glasshouse-tigers') {
   // The camera then jumps to a seat instead of flying, which saves time.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(`/${venue}`);
+  await page.goto(`/#/concerts/${concert}`);
   await expect(page.getByText(/^[\d,]+ seats$/)).toBeVisible();
 }
 

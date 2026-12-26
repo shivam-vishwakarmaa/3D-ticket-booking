@@ -87,18 +87,21 @@ test('sends a hold made while offline once the connection is back', async ({ pag
   await expect(page.getByText(/^Confirmed/)).toBeVisible();
 });
 
-test('keeps seats held at one venue while looking at another', async ({ page }) => {
+test('keeps seats held at one concert while looking at another', async ({ page }) => {
   await openArena(page);
   await sitIn(page, '210');
   await page.getByRole('button', { name: 'Hold this seat' }).click();
   await expectAllConfirmed(page);
 
-  await page.getByLabel('Concert').selectOption({ label: 'Paper Monsoon at Lantern Hall' });
-  await expect(page).toHaveURL(/#lantern-hall$/);
+  await page.getByRole('link', { name: 'SeatStorm' }).click();
+  await page.getByRole('link', { name: 'Paper Monsoon' }).click();
+  await expect(page).toHaveTitle(/^Paper Monsoon at Lantern Hall/);
   await expect(heldSeats(page)).toHaveCount(0);
   await browseSection(page, '204');
   await page.keyboard.press('Escape');
 
   await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveTitle(/^The Glasshouse Tigers/);
   await expect(heldSeats(page)).toHaveCount(1);
 });

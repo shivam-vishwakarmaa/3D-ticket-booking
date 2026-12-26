@@ -2,14 +2,14 @@ import type { VenueConfig } from './types';
 
 const degrees = (value: number) => (value * Math.PI) / 180;
 
-// All venues and artists are invented. A new venue needs only a new object here:
+// All venues are invented. A new venue needs only a new object here:
 // its seats, stands, prices, camera and seat map all follow from these numbers.
 
 /** A large arena with the crowd on three sides. */
 export const crescentArena: VenueConfig = {
   id: 'crescent-arena',
   name: 'Crescent Arena',
-  artist: 'The Glasshouse Tigers',
+  city: 'Mumbai',
   stageZ: -44,
   prices: {
     front: 12_000,
@@ -84,7 +84,7 @@ export const crescentArena: VenueConfig = {
 export const lanternHall: VenueConfig = {
   id: 'lantern-hall',
   name: 'Lantern Hall',
-  artist: 'Paper Monsoon',
+  city: 'Pune',
   stageZ: -30,
   prices: {
     front: 9_000,
@@ -138,7 +138,7 @@ export const lanternHall: VenueConfig = {
 export const meridianStadium: VenueConfig = {
   id: 'meridian-stadium',
   name: 'Meridian Stadium',
-  artist: 'Saffron Voltage',
+  city: 'Bengaluru',
   stageZ: -56,
   prices: {
     front: 15_000,
@@ -223,8 +223,3 @@ export const meridianStadium: VenueConfig = {
 };
 
 export const VENUES: readonly VenueConfig[] = [crescentArena, lanternHall, meridianStadium];
-
-/** Falls back to the first venue, as the id can come from an old link. */
-export function findVenue(id: string): VenueConfig {
-  return VENUES.find((venue) => venue.id === id) ?? crescentArena;
-}

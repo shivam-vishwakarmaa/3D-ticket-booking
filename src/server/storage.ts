@@ -10,8 +10,8 @@ interface SavedRecord {
   server: SavedServer;
 }
 
-/** Remembers one venue's seats in the browser's own database. */
-export function createStorage(venueId: string) {
+/** Remembers one concert's seats in the browser's own database. */
+export function createStorage(concertId: string) {
   const database = openDatabase();
 
   return {
@@ -19,7 +19,7 @@ export function createStorage(venueId: string) {
     async load(): Promise<SavedServer | null> {
       try {
         const store = (await database).transaction(STORE).objectStore(STORE);
-        const record = await finish<SavedRecord | undefined>(store.get(venueId));
+        const record = await finish<SavedRecord | undefined>(store.get(concertId));
         const isFresh = record && Date.now() - record.savedAt < LONGEST_AGE_MS;
         return isFresh ? record.server : null;
       } catch {
@@ -32,7 +32,7 @@ export function createStorage(venueId: string) {
       try {
         const transaction = (await database).transaction(STORE, 'readwrite');
         const record: SavedRecord = { savedAt: Date.now(), server };
-        await finish(transaction.objectStore(STORE).put(record, venueId));
+        await finish(transaction.objectStore(STORE).put(record, concertId));
       } catch {
         // Private windows can block storage, and disks can be full.
       }

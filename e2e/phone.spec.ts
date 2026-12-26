@@ -3,7 +3,7 @@ import { openArena, sitIn } from './helpers';
 
 test('fits the screen and can hold a seat', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Only for phones');
-  await openArena(page, '#meridian-stadium');
+  await openArena(page, 'saffron-voltage');
 
   // A phone zooms out when a page is too wide, so measure against its real width.
   const screenWidth = page.viewportSize()!.width;
