@@ -7,15 +7,18 @@ import type { SeatLayout } from '../venue/types';
 /** Neighbouring sections alternate, so each one is easy to pick out. */
 const SECTION_COLORS = [new Color('#7f8fc4'), new Color('#6474ad')] as const;
 
+const SELECTED_COLOR = new Color('#ff9d1f');
+
 interface SeatsProps {
   layout: SeatLayout;
+  selectedSeat: number | null;
 }
 
 /**
  * Every seat is the same shape, so the shape is sent to the graphics card once
  * and drawn thousands of times in a single draw call.
  */
-export function Seats({ layout }: SeatsProps) {
+export function Seats({ layout, selectedSeat }: SeatsProps) {
   const mesh = useRef<InstancedMesh>(null);
   const invalidate = useThree((state) => state.invalidate);
 
@@ -45,6 +48,22 @@ export function Seats({ layout }: SeatsProps) {
     seats.computeBoundingSphere();
     invalidate();
   }, [layout, invalidate]);
+
+  useLayoutEffect(() => {
+    const seats = mesh.current;
+    if (!seats || selectedSeat === null) return;
+
+    const paint = (color: Color) => {
+      seats.setColorAt(selectedSeat, color);
+      if (seats.instanceColor) seats.instanceColor.needsUpdate = true;
+      invalidate();
+    };
+
+    const original = new Color();
+    seats.getColorAt(selectedSeat, original);
+    paint(SELECTED_COLOR);
+    return () => paint(original);
+  }, [layout, selectedSeat, invalidate]);
 
   return (
     // The key makes a new mesh if the number of seats changes, as it cannot grow.

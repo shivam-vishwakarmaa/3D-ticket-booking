@@ -1,9 +1,8 @@
-import { OrbitControls } from '@react-three/drei';
-import { Canvas } from '@react-three/fiber';
-import { useMemo } from 'react';
+import { Canvas, type ThreeEvent } from '@react-three/fiber';
 import { Vector3 } from 'three';
-import { createSeatLayout } from '../venue/seatLayout';
-import type { VenueConfig } from '../venue/types';
+import { nearestSeat } from '../venue/seatQueries';
+import type { SeatLayout, VenueConfig } from '../venue/types';
+import { CameraRig } from './CameraRig';
 import { STAGE } from './dimensions';
 import { Ground } from './Ground';
 import { Seats } from './Seats';
@@ -14,9 +13,35 @@ const LOOK_AT = new Vector3(0, 4, -8);
 const CAMERA_START = new Vector3(70, 92, 128);
 /** Tall, narrow screens see less from side to side, so start further back. */
 const PORTRAIT_PULL_BACK = 1.5;
+/** A press that moves further than this many pixels is a drag, not a click. */
+const CLICK_TOLERANCE = 6;
+/** A click this close to a seat, in metres, still counts as choosing it. */
+const SEAT_REACH = 1.5;
 
-export default function VenueScene({ venue }: { venue: VenueConfig }) {
-  const layout = useMemo(() => createSeatLayout(venue), [venue]);
+interface VenueSceneProps {
+  venue: VenueConfig;
+  layout: SeatLayout;
+  selectedSeat: number | null;
+  onSelectSeat: (seat: number) => void;
+}
+
+export default function VenueScene({
+  venue,
+  layout,
+  selectedSeat,
+  onSelectSeat,
+}: VenueSceneProps) {
+  const handleClick = (event: ThreeEvent<MouseEvent>) => {
+    // The nearest object is reported first. Stop there, so that a click cannot
+    // reach a seat hidden behind a wall.
+    event.stopPropagation();
+    if (event.delta > CLICK_TOLERANCE) return;
+
+    // Seats are tiny from far away, so a click between two rows picks the
+    // closest seat instead of doing nothing.
+    const seat = event.instanceId ?? nearestSeat(layout, event.point, SEAT_REACH);
+    if (seat !== null) onSelectSeat(seat);
+  };
 
   return (
     <Canvas
@@ -45,21 +70,16 @@ export default function VenueScene({ venue }: { venue: VenueConfig }) {
         distance={90}
       />
 
-      <Ground floor={venue.floor} />
-      <Stage />
-      {venue.stands.map((stand) => (
-        <Stand key={stand.id} floor={venue.floor} stand={stand} />
-      ))}
-      <Seats layout={layout} />
+      <group onClick={handleClick}>
+        <Ground floor={venue.floor} />
+        <Stage />
+        {venue.stands.map((stand) => (
+          <Stand key={stand.id} floor={venue.floor} stand={stand} />
+        ))}
+        <Seats layout={layout} selectedSeat={selectedSeat} />
+      </group>
 
-      <OrbitControls
-        target={LOOK_AT}
-        enablePan={false}
-        minDistance={25}
-        maxDistance={280}
-        // Stop just above the horizon so the camera never goes underground.
-        maxPolarAngle={Math.PI / 2 - 0.05}
-      />
+      <CameraRig layout={layout} selectedSeat={selectedSeat} lookAt={LOOK_AT} />
     </Canvas>
   );
 }

@@ -39,7 +39,8 @@ export function LightBeam({ from, to, color, radius = 3 }: LightBeamProps) {
   return (
     <group position={from} quaternion={rotation}>
       {/* Cones are centred on their middle, so shift down to put the tip at the lamp. */}
-      <mesh geometry={geometry} position={[0, -length / 2, 0]}>
+      {/* Clicks pass through, because a beam of light should not block a seat. */}
+      <mesh geometry={geometry} position={[0, -length / 2, 0]} raycast={() => null}>
         <meshBasicMaterial
           color={color}
           vertexColors
