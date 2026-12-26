@@ -86,12 +86,16 @@ p {
   pointer-events: none;
 }
 
-/* From a seat the view fills the screen, so the text needs its own background. */
-.intro-seated {
-  padding: 0.875rem 1.125rem 1.125rem;
+/* Keeps text readable on top of the scene. */
+.panel {
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: rgb(16 19 28 / 0.88);
+  pointer-events: auto;
+}
+
+.intro-seated {
+  padding: 0.875rem 1.125rem 1.125rem;
 }
 
 .intro h1 {
@@ -127,6 +131,143 @@ p {
   background: #ffc772;
 }
 
+.button:disabled {
+  background: var(--line);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.button-quiet {
+  border: 1px solid var(--text-muted);
+  background: none;
+  color: var(--text);
+}
+
+.button-quiet:hover {
+  background: var(--night-raised);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.text-button {
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-muted);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.text-button:hover {
+  text-decoration-color: currentcolor;
+}
+
+/* Read by screen readers but not shown. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A column of panels on the right. Gaps let clicks through to the arena. */
+.dock {
+  position: absolute;
+  top: clamp(1rem, 2vw, 1.5rem);
+  right: clamp(1rem, 4vw, 2.5rem);
+  bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 19rem;
+  pointer-events: none;
+}
+
+/* Takes up no space while empty, not even the gap above it. */
+.dock-status:empty {
+  margin-top: -0.75rem;
+}
+
+.held-seats {
+  position: relative;
+  overflow-y: auto;
+}
+
+.held-seats summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* An arrow that points down when closed and up when open. */
+.held-seats summary::after {
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid var(--text-muted);
+  border-width: 0 2px 2px 0;
+  content: '';
+  transform: translateY(-25%) rotate(45deg);
+}
+
+.held-seats[open] summary::after {
+  transform: translateY(25%) rotate(-135deg);
+}
+
+.held-seats summary > :first-child {
+  margin-right: auto;
+}
+
+.held-seats ul {
+  margin: 0;
+  padding: 0 1rem 0.625rem;
+  list-style: none;
+}
+
+.held-seats li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding: 0.25rem 0;
+  font-size: 0.875rem;
+}
+
+.held-seat-name {
+  text-align: left;
+}
+
+.countdown {
+  color: var(--stage-light);
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown-urgent {
+  color: #ff9d94;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+}
+
 .intro .seat-price {
   color: var(--text);
 }
@@ -136,13 +277,7 @@ p {
 }
 
 .price-guide {
-  position: absolute;
-  top: clamp(1rem, 2vw, 1.5rem);
-  right: clamp(1rem, 4vw, 2.5rem);
   padding: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: rgb(16 19 28 / 0.88);
 }
 
 .price-guide h2 {
@@ -196,13 +331,27 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-/* On small screens the guide moves to the bottom, within reach of a thumb. */
+/* On small screens the panels move to the bottom, within reach of a thumb. */
 @media (max-width: 48rem) {
-  .price-guide {
+  .dock {
     top: auto;
-    bottom: 1rem;
     left: 1rem;
     right: 1rem;
+    flex-direction: column-reverse;
+    width: auto;
+    max-height: 55%;
+  }
+
+  .price-guide {
+    flex-shrink: 0;
+  }
+
+  .button {
+    padding: 0 0.75rem;
+  }
+
+  .text-button {
+    min-height: 2.75rem;
   }
 
   .price-guide ul {

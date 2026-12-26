@@ -6,6 +6,7 @@ import type { SeatLayout, VenueConfig } from '../venue/types';
 import { CameraRig } from './CameraRig';
 import { STAGE } from './dimensions';
 import { Ground } from './Ground';
+import { HeldSeatMarkers } from './HeldSeatMarkers';
 import { Seats } from './Seats';
 import { Stage } from './Stage';
 import { Stand } from './Stand';
@@ -16,13 +17,17 @@ const CAMERA_START = new Vector3(70, 92, 128);
 const PORTRAIT_PULL_BACK = 1.5;
 /** A press that moves further than this many pixels is a drag, not a click. */
 const CLICK_TOLERANCE = 6;
-/** A click this close to a seat, in metres, still counts as choosing it. */
-const SEAT_REACH = 1.5;
+/**
+ * A click this close to a seat, in metres, still counts as choosing it. That
+ * covers the walkways, which are easy to hit by accident with a finger.
+ */
+const SEAT_REACH = 2.5;
 
 interface VenueSceneProps {
   venue: VenueConfig;
   layout: SeatLayout;
   selectedSeat: number | null;
+  heldSeats: readonly number[];
   highlighted: PriceCategoryId | null;
   onSelectSeat: (seat: number) => void;
 }
@@ -31,6 +36,7 @@ export default function VenueScene({
   venue,
   layout,
   selectedSeat,
+  heldSeats,
   highlighted,
   onSelectSeat,
 }: VenueSceneProps) {
@@ -79,8 +85,15 @@ export default function VenueScene({
         {venue.stands.map((stand) => (
           <Stand key={stand.id} floor={venue.floor} stand={stand} />
         ))}
-        <Seats layout={layout} selectedSeat={selectedSeat} highlighted={highlighted} />
+        <Seats
+          layout={layout}
+          selectedSeat={selectedSeat}
+          heldSeats={heldSeats}
+          highlighted={highlighted}
+        />
       </group>
+      {/* Hidden from a seat, where they would block the view. */}
+      {selectedSeat === null && <HeldSeatMarkers layout={layout} seats={heldSeats} />}
 
       <CameraRig layout={layout} selectedSeat={selectedSeat} lookAt={LOOK_AT} />
     </Canvas>

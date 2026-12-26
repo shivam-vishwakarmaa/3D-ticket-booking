@@ -9,12 +9,13 @@ const CATEGORY_COLORS = new Map<PriceCategoryId, Color>(
   PRICE_CATEGORIES.map(({ id, color }) => [id, new Color(color)]),
 );
 const FADED_COLOR = new Color('#2c3348');
-/** Not used by any price, so the chosen seat always stands out. */
-const SELECTED_COLOR = new Color('#2ff5d0');
+/** Not used by any price, so your own seats always stand out. */
+export const YOUR_SEAT_COLOR = new Color('#2ff5d0');
 
 interface SeatsProps {
   layout: SeatLayout;
   selectedSeat: number | null;
+  heldSeats: readonly number[];
   /** When set, seats in every other category fade into the background. */
   highlighted: PriceCategoryId | null;
 }
@@ -23,7 +24,7 @@ interface SeatsProps {
  * Every seat is the same shape, so the shape is sent to the graphics card once
  * and drawn thousands of times in a single draw call.
  */
-export function Seats({ layout, selectedSeat, highlighted }: SeatsProps) {
+export function Seats({ layout, selectedSeat, heldSeats, highlighted }: SeatsProps) {
   const mesh = useRef<InstancedMesh>(null);
   const invalidate = useThree((state) => state.invalidate);
 
@@ -58,11 +59,12 @@ export function Seats({ layout, selectedSeat, highlighted }: SeatsProps) {
         seats.setColorAt(seat, color);
       }
     }
-    if (selectedSeat !== null) seats.setColorAt(selectedSeat, SELECTED_COLOR);
+    for (const seat of heldSeats) seats.setColorAt(seat, YOUR_SEAT_COLOR);
+    if (selectedSeat !== null) seats.setColorAt(selectedSeat, YOUR_SEAT_COLOR);
 
     if (seats.instanceColor) seats.instanceColor.needsUpdate = true;
     invalidate();
-  }, [layout, selectedSeat, highlighted, invalidate]);
+  }, [layout, selectedSeat, heldSeats, highlighted, invalidate]);
 
   return (
     // The key makes a new mesh if the number of seats changes, as it cannot grow.

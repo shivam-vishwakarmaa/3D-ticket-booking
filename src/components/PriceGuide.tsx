@@ -10,7 +10,7 @@ interface PriceGuideProps {
 /** Explains the seat colours. Choosing a price fades all the other seats. */
 export function PriceGuide({ prices, highlighted, onHighlight }: PriceGuideProps) {
   return (
-    <section className="price-guide" aria-labelledby="price-guide-title">
+    <section className="panel price-guide" aria-labelledby="price-guide-title">
       <h2 id="price-guide-title">Choose a price to find its seats</h2>
       <ul>
         {PRICE_CATEGORIES.map(({ id, name, color }) => {

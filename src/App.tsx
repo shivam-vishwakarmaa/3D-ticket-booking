@@ -1,6 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { MAX_HELD_SEATS } from './booking/holdStore';
+import { holds, useHolds } from './booking/useHolds';
+import { HeldSeats } from './components/HeldSeats';
 import { PriceGuide } from './components/PriceGuide';
-import { formatPrice, getPriceCategory, type PriceCategoryId } from './venue/priceCategories';
+import { SeatPanel } from './components/SeatPanel';
+import type { PriceCategoryId } from './venue/priceCategories';
 import { createSeatLayout } from './venue/seatLayout';
 import { describeSeat } from './venue/seatQueries';
 import { crescentArena } from './venue/venues';
@@ -13,6 +17,7 @@ export function App() {
   const layout = useMemo(() => createSeatLayout(venue), [venue]);
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [highlighted, setHighlighted] = useState<PriceCategoryId | null>(null);
+  const { seats: heldSeats } = useHolds();
   const seat = selectedSeat === null ? null : describeSeat(layout, selectedSeat);
 
   useEffect(() => {
@@ -35,45 +40,43 @@ export function App() {
               venue={venue}
               layout={layout}
               selectedSeat={selectedSeat}
+              heldSeats={heldSeats}
               // Faded seats would spoil the view from a seat.
               highlighted={seat ? null : highlighted}
               onSelectSeat={setSelectedSeat}
             />
           </Suspense>
         </div>
-        <div className={seat ? 'intro intro-seated' : 'intro'}>
-          <div aria-live="polite">
-            {seat ? (
-              <>
-                <h1>
-                  Section {seat.section}, Row {seat.row}, Seat {seat.number}
-                </h1>
-                <p className="seat-price">
-                  <strong>{formatPrice(venue.prices[seat.category])}</strong>{' '}
-                  {getPriceCategory(seat.category).name} seat
-                </p>
-                <p>{Math.round(seat.distanceToStage)} m from the stage. Drag to look around.</p>
-              </>
-            ) : (
-              <>
-                <h1>See the view before you book the seat.</h1>
-                <p>Click any seat to sit in it. Drag to turn the arena, scroll or pinch to zoom.</p>
-              </>
-            )}
-          </div>
-          {seat && (
-            <button type="button" className="button" onClick={() => setSelectedSeat(null)}>
-              Back to the arena
-            </button>
-          )}
-        </div>
-        {!seat && (
-          <PriceGuide
-            prices={venue.prices}
-            highlighted={highlighted}
-            onHighlight={setHighlighted}
+
+        {seat && selectedSeat !== null ? (
+          <SeatPanel
+            seat={seat}
+            price={venue.prices[seat.category]}
+            isHeld={heldSeats.includes(selectedSeat)}
+            isFull={heldSeats.length >= MAX_HELD_SEATS}
+            onHold={() => holds.hold(selectedSeat)}
+            onRelease={() => holds.release(selectedSeat)}
+            onLeave={() => setSelectedSeat(null)}
           />
+        ) : (
+          <div className="intro">
+            <div>
+              <h1>See the view before you book the seat.</h1>
+              <p>Click any seat to sit in it. Drag to turn the arena, scroll or pinch to zoom.</p>
+            </div>
+          </div>
         )}
+
+        <div className="dock">
+          {!seat && (
+            <PriceGuide
+              prices={venue.prices}
+              highlighted={highlighted}
+              onHighlight={setHighlighted}
+            />
+          )}
+          <HeldSeats layout={layout} prices={venue.prices} onViewSeat={setSelectedSeat} />
+        </div>
       </main>
     </div>
   );
