@@ -54,15 +54,16 @@ export function createHoldStore(
     subscribe,
     releaseIfExpired,
 
-    /** Returns false if the person already holds as many seats as allowed. */
-    hold(seat: number): boolean {
+    /** Holds all of these seats, or none if that would be too many. */
+    hold(wanted: readonly number[]): boolean {
       releaseIfExpired();
       const { seats, expiresAt } = getSnapshot();
-      if (seats.includes(seat)) return true;
-      if (seats.length >= MAX_HELD_SEATS) return false;
+      const added = wanted.filter((seat) => !seats.includes(seat));
+      if (added.length === 0) return true;
+      if (seats.length + added.length > MAX_HELD_SEATS) return false;
 
       set({
-        seats: [...seats, seat],
+        seats: [...seats, ...added],
         expiresAt: expiresAt ?? Date.now() + HOLD_MS,
         timedOut: false,
       });

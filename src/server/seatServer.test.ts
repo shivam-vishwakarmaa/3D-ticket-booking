@@ -22,7 +22,7 @@ function join(server: ReturnType<typeof createSeatServer>, session = `person-${+
     session,
     received,
     send: (message: ClientMessage) => send(message),
-    hold: (seat: number) => send({ type: 'hold', seat, requestId: ++requestId }),
+    hold: (...seats: number[]) => send({ type: 'hold', seats, requestId: ++requestId }),
     release: (seat: number) => send({ type: 'release', seat, requestId: ++requestId }),
     last: () => received.at(-1),
   };
@@ -50,6 +50,15 @@ describe('two people and one seat', () => {
 
     second.hold(5);
     expect(second.last()).toMatchObject({ type: 'reply', ok: false, yours: { seats: [] } });
+  });
+
+  it('gives a group all of its seats or none', () => {
+    first.hold(5);
+    second.hold(4, 5, 6);
+    expect(second.last()).toMatchObject({ ok: false, yours: { seats: [] } });
+    // The others in the group are still free for someone else.
+    first.hold(4, 6);
+    expect(first.last()).toMatchObject({ ok: true, yours: { seats: [5, 4, 6] } });
   });
 
   it('lets the second person have it after it is released', () => {
@@ -98,7 +107,7 @@ describe('coming back after a refresh', () => {
   it('gives back the seats, with the same deadline, and the tickets', () => {
     first.hold(5);
     first.send({ type: 'book', requestId: 2, seats: [5], name: 'Asha' });
-    first.send({ type: 'hold', requestId: 3, seat: 6 });
+    first.send({ type: 'hold', requestId: 3, seats: [6] });
     const expiresAt = Date.now() + HOLD_MS;
     first.send({ type: 'goodbye' });
     vi.advanceTimersByTime(AWAY_MS - 1);
@@ -149,7 +158,7 @@ describe('coming back after a refresh', () => {
   it('remembers everything when the server itself starts again', () => {
     first.hold(5);
     first.send({ type: 'book', requestId: 2, seats: [5], name: 'Asha' });
-    first.send({ type: 'hold', requestId: 3, seat: 6 });
+    first.send({ type: 'hold', requestId: 3, seats: [6] });
     // A round trip through text, to be sure that it can be stored.
     const saved: SavedServer = JSON.parse(JSON.stringify(server.save()));
 
@@ -165,29 +174,29 @@ describe('coming back after a refresh', () => {
 
 describe('repeated and late requests', () => {
   it('answers a repeated request again without acting on it again', () => {
-    first.send({ type: 'hold', seat: 5, requestId: 1 });
+    first.send({ type: 'hold', seats: [5], requestId: 1 });
     const reply = first.last();
     second.received.length = 0;
 
-    first.send({ type: 'hold', seat: 5, requestId: 1 });
+    first.send({ type: 'hold', seats: [5], requestId: 1 });
     expect(first.last()).toEqual(reply);
     expect(second.received).toEqual([]);
   });
 
   it('gives the same refusal, even if the seat has become free since', () => {
     first.hold(5);
-    second.send({ type: 'hold', seat: 5, requestId: 1 });
+    second.send({ type: 'hold', seats: [5], requestId: 1 });
     first.release(5);
-    second.send({ type: 'hold', seat: 5, requestId: 1 });
+    second.send({ type: 'hold', seats: [5], requestId: 1 });
     expect(second.last()).toMatchObject({ type: 'reply', ok: false });
   });
 
   it('ignores an old hold that turns up after the release', () => {
-    first.send({ type: 'hold', seat: 5, requestId: 1 });
+    first.send({ type: 'hold', seats: [5], requestId: 1 });
     first.send({ type: 'release', seat: 5, requestId: 2 });
     first.received.length = 0;
 
-    first.send({ type: 'hold', seat: 5, requestId: 1 });
+    first.send({ type: 'hold', seats: [5], requestId: 1 });
     expect(first.received).toEqual([]);
     second.hold(5);
     expect(second.last()).toMatchObject({ ok: true });

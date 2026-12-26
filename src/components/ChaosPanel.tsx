@@ -81,10 +81,12 @@ export function ChaosPanel({ layout }: { layout: SeatLayout }) {
 }
 
 function describeRequest(request: SeatRequest, layout: SeatLayout): string {
-  if (request.type === 'book') {
-    return request.seats.length === 1 ? 'Book 1 seat' : `Book ${request.seats.length} seats`;
-  }
-  return `${request.type === 'hold' ? 'Hold' : 'Release'} ${seatName(layout, request.seat)}`;
+  if (request.type === 'release') return `Release ${seatName(layout, request.seat)}`;
+  const verb = request.type === 'hold' ? 'Hold' : 'Book';
+  const [first] = request.seats;
+  return request.seats.length === 1
+    ? `${verb} ${seatName(layout, first!)}`
+    : `${verb} ${request.seats.length} seats`;
 }
 
 function describeProgress({ status, attempts }: SeatRequest): string {

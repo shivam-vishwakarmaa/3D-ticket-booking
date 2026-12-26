@@ -13,7 +13,9 @@ export type ClientMessage =
   | { type: 'sync'; session: string }
   | { type: 'goodbye' }
   /** `requestId` goes up with each request, and stays the same on a retry. */
-  | { type: 'hold' | 'release'; requestId: number; seat: number }
+  | { type: 'release'; requestId: number; seat: number }
+  /** Holds every one of these seats, or none of them. */
+  | { type: 'hold'; requestId: number; seats: readonly number[] }
   /** Books every held seat, or none of them. */
   | { type: 'book'; requestId: number; seats: readonly number[]; name: string };
 

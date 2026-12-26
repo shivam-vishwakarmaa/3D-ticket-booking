@@ -16,12 +16,14 @@ const FINISHED_REQUESTS_KEPT = 5;
 
 export type Notice =
   | { type: 'expired' }
-  | { type: 'lost'; seat: number }
+  /** Someone else was first to at least one of these. */
+  | { type: 'lost'; seats: readonly number[] }
   /** The held seats had changed, so none of them were booked. */
   | { type: 'not-booked' };
 
 type Action =
-  | { type: 'hold' | 'release'; seat: number }
+  | { type: 'hold'; seats: readonly number[] }
+  | { type: 'release'; seat: number }
   | { type: 'book'; seats: readonly number[]; name: string; deadline: number };
 
 export type SeatRequest = Action & {
@@ -231,7 +233,7 @@ export function createBookingStore(connection: Connection, session: string) {
         }
         if (answered?.type === 'book') update(finishBooking(answered, message.ticket));
         else if (answered?.type === 'hold' && !message.ok) {
-          update({ notice: { type: 'lost', seat: answered.seat } });
+          update({ notice: { type: 'lost', seats: answered.seats } });
         } else update(news);
         break;
       }
@@ -245,14 +247,17 @@ export function createBookingStore(connection: Connection, session: string) {
     getSnapshot,
     subscribe,
 
-    hold(seat: number) {
+    /** Asks to hold all of these seats. The server gives all of them or none. */
+    hold(wanted: readonly number[]) {
       const { isConnected, taken, seats } = getSnapshot();
-      if (!isConnected || isBooking() || taken.has(seat) || seats.includes(seat)) return;
-      if (seats.length >= MAX_HELD_SEATS) return;
+      const added = wanted.filter((seat) => !seats.includes(seat));
+      if (!isConnected || isBooking() || added.length === 0) return;
+      if (added.some((seat) => taken.has(seat))) return;
+      if (seats.length + added.length > MAX_HELD_SEATS) return;
 
       // Only shown until the server replies with the real deadline.
       if (seats.length === 0) guessedDeadline = Date.now() + HOLD_MS;
-      addRequest({ type: 'hold', seat });
+      addRequest({ type: 'hold', seats: added });
       update({ notice: null });
     },
 
@@ -310,7 +315,7 @@ export type BookingStore = ReturnType<typeof createBookingStore>;
 function applyRequest(seats: readonly number[], request: SeatRequest): readonly number[] {
   switch (request.type) {
     case 'hold':
-      return seats.includes(request.seat) ? seats : [...seats, request.seat];
+      return [...seats, ...request.seats.filter((seat) => !seats.includes(seat))];
     case 'release':
       return seats.filter((held) => held !== request.seat);
     case 'book':
@@ -319,7 +324,13 @@ function applyRequest(seats: readonly number[], request: SeatRequest): readonly 
 }
 
 function toMessage(request: SeatRequest): ClientMessage {
-  const { id: requestId, type } = request;
-  if (type === 'book') return { type, requestId, seats: request.seats, name: request.name };
-  return { type, requestId, seat: request.seat };
+  const { id: requestId } = request;
+  switch (request.type) {
+    case 'hold':
+      return { type: 'hold', requestId, seats: request.seats };
+    case 'release':
+      return { type: 'release', requestId, seat: request.seat };
+    case 'book':
+      return { type: 'book', requestId, seats: request.seats, name: request.name };
+  }
 }

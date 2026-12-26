@@ -95,9 +95,10 @@ describe('a storm', () => {
         store.release(held);
       } else {
         // Choosing from few seats makes people return to one they let go of.
-        const seat = Math.floor(random() * SEATS);
-        letGo.delete(seat);
-        store.hold(seat);
+        const first = Math.floor(random() * (SEATS - 2));
+        const group = [first, first + 1, first + 2].slice(0, 1 + Math.floor(random() * 3));
+        for (const seat of group) letGo.delete(seat);
+        store.hold(group);
       }
 
       settings = { ...STORM, isOffline: random() < 0.1 };

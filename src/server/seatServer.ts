@@ -125,14 +125,16 @@ export function createSeatServer({
     });
   };
 
-  const tryToHold = (session: Session, seat: number): boolean => {
+  const isTakenFrom = (session: Session, seat: number): boolean => {
     const owner = owners.get(seat);
     // The seat may only look taken because its owner's timer is running late.
     if (owner && owner !== SOLD) owner.holds.releaseIfExpired();
-
-    const isTaken = owners.has(seat) && owners.get(seat) !== session;
-    return !isTaken && session.holds.hold(seat);
+    return owners.has(seat) && owners.get(seat) !== session;
   };
+
+  /** A group wants to sit together, so half of the seats are no use to them. */
+  const tryToHold = (session: Session, seats: readonly number[]): boolean =>
+    !seats.some((seat) => isTakenFrom(session, seat)) && session.holds.hold(seats);
 
   const priceOf = (seat: number): number => {
     const row = rows.find(
@@ -186,7 +188,7 @@ export function createSeatServer({
           ? { requestId, ok: true, ticket }
           : { requestId, ok: false };
       } else if (request.type === 'hold') {
-        client.lastReply = { requestId, ok: tryToHold(client.session, request.seat) };
+        client.lastReply = { requestId, ok: tryToHold(client.session, request.seats) };
       } else {
         client.session.holds.release(request.seat);
         client.lastReply = { requestId, ok: true };

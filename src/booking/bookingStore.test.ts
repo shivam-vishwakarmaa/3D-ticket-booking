@@ -48,48 +48,62 @@ afterEach(() => {
 
 describe('holding a seat', () => {
   it('shows the seat as held before the server replies', () => {
-    app.store.hold(7);
+    app.store.hold([7]);
     expect(state().seats).toEqual([7]);
     expect(state().expiresAt).not.toBeNull();
-    expect(app.sent.at(-1)).toEqual({ type: 'hold', seat: 7, requestId: 1 });
+    expect(app.sent.at(-1)).toEqual({ type: 'hold', seats: [7], requestId: 1 });
   });
 
   it("switches to the server's deadline when it replies", () => {
-    app.store.hold(7);
+    app.store.hold([7]);
     const yours = { seats: [7], expiresAt: 1_000_000, revision: 1 };
     app.deliver({ type: 'reply', requestId: 1, ok: true, yours });
     expect(state()).toMatchObject({ seats: [7], expiresAt: 1_000_000 });
   });
 
   it('puts the seat back and explains why when someone else was first', () => {
-    app.store.hold(7);
+    app.store.hold([7]);
     app.deliver(changes(1, [7]));
     app.deliver({ type: 'reply', requestId: 1, ok: false, yours: NOTHING });
 
     expect(state()).toMatchObject({ seats: [], expiresAt: null });
-    expect(state().notice).toEqual({ type: 'lost', seat: 7 });
+    expect(state().notice).toEqual({ type: 'lost', seats: [7] });
     expect(state().taken.has(7)).toBe(true);
   });
 
   it('only undoes the refused seat when several are waiting', () => {
-    app.store.hold(7);
-    app.store.hold(8);
+    app.store.hold([7]);
+    app.store.hold([8]);
     app.deliver({ type: 'reply', requestId: 1, ok: false, yours: NOTHING });
     expect(state().seats).toEqual([8]);
   });
 
+  it('holds a group in one request, and undoes all of it if refused', () => {
+    app.store.hold([7, 8, 9]);
+    expect(state().seats).toEqual([7, 8, 9]);
+    expect(requestsSent()).toEqual([{ type: 'hold', seats: [7, 8, 9], requestId: 1 }]);
+
+    app.deliver({ type: 'reply', requestId: 1, ok: false, yours: NOTHING });
+    expect(state()).toMatchObject({ seats: [], notice: { type: 'lost', seats: [7, 8, 9] } });
+  });
+
+  it('does not ask for a group when one of its seats is taken', () => {
+    app.store.hold([2, 3]);
+    expect(requestsSent()).toEqual([]);
+  });
+
   it('does not ask for a seat that is taken, or for too many', () => {
-    app.store.hold(1);
-    for (let seat = 10; seat < 10 + MAX_HELD_SEATS + 1; seat++) app.store.hold(seat);
+    app.store.hold([1]);
+    for (let seat = 10; seat < 10 + MAX_HELD_SEATS + 1; seat++) app.store.hold([seat]);
     expect(state().seats).toHaveLength(MAX_HELD_SEATS);
   });
 });
 
 describe('lost messages', () => {
   it('repeats a request, with the same id, until the reply comes', () => {
-    app.store.hold(7);
+    app.store.hold([7]);
     vi.advanceTimersByTime(1_000 + 2_000 + 2_000);
-    expect(requestsSent()).toEqual(Array(4).fill({ type: 'hold', seat: 7, requestId: 1 }));
+    expect(requestsSent()).toEqual(Array(4).fill({ type: 'hold', seats: [7], requestId: 1 }));
 
     app.deliver({ type: 'reply', requestId: 1, ok: true, yours: holding([7], 1) });
     vi.advanceTimersByTime(20_000);
@@ -98,7 +112,7 @@ describe('lost messages', () => {
   });
 
   it('sends a release only after its hold has been answered', () => {
-    app.store.hold(7);
+    app.store.hold([7]);
     app.store.release(7);
     expect(state().seats).toEqual([]);
     expect(requestsSent()).toHaveLength(1);
@@ -156,7 +170,7 @@ describe('messages in the wrong order', () => {
   });
 
   it('does not bring seats back when an old reply arrives late', () => {
-    app.store.hold(7);
+    app.store.hold([7]);
     const newer = { ...NOTHING, revision: 2 };
     app.deliver({ type: 'changes', version: 1, taken: [], freed: [], yours: newer });
     app.deliver({ type: 'reply', requestId: 1, ok: true, yours: holding([7], 1) });
@@ -168,7 +182,7 @@ describe('booking', () => {
   const ticket = { id: 'ABC', name: 'Asha', seats: [7], total: 8_000 };
 
   beforeEach(() => {
-    app.store.hold(7);
+    app.store.hold([7]);
     app.deliver({ type: 'reply', requestId: 1, ok: true, yours: holding([7], 1) });
   });
 
@@ -229,14 +243,14 @@ describe('booking', () => {
   it('leaves the seats alone while a booking is being confirmed', () => {
     app.store.book('Asha');
     app.store.release(7);
-    app.store.hold(8);
+    app.store.hold([8]);
     expect(state().seats).toEqual([7]);
   });
 });
 
 describe('running out of time', () => {
   it('releases the seats at the deadline, even with no connection', () => {
-    app.store.hold(7);
+    app.store.hold([7]);
     vi.advanceTimersByTime(HOLD_MS);
     app.store.checkExpiry();
     expect(state()).toMatchObject({ seats: [], expiresAt: null, notice: { type: 'expired' } });
@@ -248,7 +262,7 @@ describe('running out of time', () => {
   });
 
   it('explains it when the news comes from the server first', () => {
-    app.store.hold(7);
+    app.store.hold([7]);
     app.deliver({ type: 'reply', requestId: 1, ok: true, yours: holding([7], 1) });
     vi.advanceTimersByTime(HOLD_MS);
     const yours = { ...NOTHING, revision: 2 };

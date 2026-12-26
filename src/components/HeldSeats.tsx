@@ -27,7 +27,7 @@ export function HeldSeats({
   const { isOffline } = useChaos();
   const unconfirmed = new Set(
     requests.flatMap((request) =>
-      request.status === 'waiting' && request.type !== 'book' ? [request.seat] : [],
+      request.status === 'waiting' && request.type === 'hold' ? request.seats : [],
     ),
   );
   // Phones start with the list closed, to leave room for the arena.
@@ -127,7 +127,9 @@ function explain(notice: Notice, layout: SeatLayout): string {
     case 'expired':
       return 'Time ran out, so your seats were released.';
     case 'lost':
-      return `Someone else got ${seatName(layout, notice.seat)} just before you.`;
+      return notice.seats.length === 1
+        ? `Someone else got ${seatName(layout, notice.seats[0]!)} just before you.`
+        : 'Someone else got one of those seats just before you, so none of them are held.';
     case 'not-booked':
       return 'Your seats changed, so nothing was booked.';
   }

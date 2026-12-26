@@ -57,7 +57,7 @@ export function SeatFinder({ dialog, layout, prices, onViewSeat }: SeatFinderPro
     onViewSeat(seat);
   };
   const holdAll = (seats: readonly number[]) => {
-    for (const seat of seats) booking.hold(seat);
+    booking.hold(seats);
     dialog.current?.close();
   };
 

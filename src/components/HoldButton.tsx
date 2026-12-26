@@ -23,7 +23,7 @@ export function HoldButton({ seat, status }: HoldButtonProps) {
       type="button"
       className="button"
       disabled={!isHeld && status !== 'free'}
-      onClick={() => (isHeld ? booking.release(seat) : booking.hold(seat))}
+      onClick={() => (isHeld ? booking.release(seat) : booking.hold([seat]))}
     >
       {isHeld ? 'Release this seat' : 'Hold this seat'}
     </button>
