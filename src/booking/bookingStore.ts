@@ -24,7 +24,8 @@ export type Notice =
 type Action =
   | { type: 'hold'; seats: readonly number[] }
   | { type: 'release'; seat: number }
-  | { type: 'book'; seats: readonly number[]; name: string; deadline: number };
+  | { type: 'book'; seats: readonly number[]; name: string; deadline: number }
+  | { type: 'cancel'; ticketId: string };
 
 export type SeatRequest = Action & {
   id: number;
@@ -51,6 +52,8 @@ export interface BookingState {
   /** True from asking to book until the server answers. */
   isBooking: boolean;
   tickets: readonly BoughtTicket[];
+  /** Tickets that the server has been asked to cancel, by id. */
+  cancelling: ReadonlySet<string>;
 }
 
 /**
@@ -77,11 +80,14 @@ export function createBookingStore(connection: Connection, session: string) {
     requests: [],
     isBooking: false,
     tickets: [],
+    cancelling: new Set(),
   });
 
   let confirmed: ConfirmedHolds = { seats: [], expiresAt: null, revision: -1 };
   let requests: readonly SeatRequest[] = [];
   let guessedDeadline = 0;
+  /** An old snapshot can still list a ticket after it was cancelled. */
+  const cancelled = new Set<string>();
   let nextId = 1;
 
   /** The last change applied, and later ones that arrived too early. */
@@ -101,7 +107,18 @@ export function createBookingStore(connection: Connection, session: string) {
   ) => {
     const seats = waiting().reduce(applyRequest, confirmed.seats);
     const expiresAt = seats.length === 0 ? null : (confirmed.expiresAt ?? guessedDeadline);
-    set({ ...getSnapshot(), ...changes, seats, expiresAt, requests, isBooking: isBooking() });
+    const cancelling = new Set(
+      waiting().flatMap((request) => (request.type === 'cancel' ? [request.ticketId] : [])),
+    );
+    set({
+      ...getSnapshot(),
+      ...changes,
+      seats,
+      expiresAt,
+      requests,
+      isBooking: isBooking(),
+      cancelling,
+    });
   };
 
   const changeRequest = (
@@ -208,7 +225,7 @@ export function createBookingStore(connection: Connection, session: string) {
         if (early.size === 0) stopSync();
         const { tickets } = getSnapshot();
         const added = message.tickets
-          .filter(({ id }) => !tickets.some((ticket) => ticket.id === id))
+          .filter(({ id }) => !cancelled.has(id) && !tickets.some((ticket) => ticket.id === id))
           .map((ticket) => ({ ...ticket, requestId: null }));
         update({ ...news, isConnected: true, taken, tickets: [...tickets, ...added] });
         break;
@@ -229,12 +246,21 @@ export function createBookingStore(connection: Connection, session: string) {
         // Otherwise it is a second reply, because the request was sent twice.
         if (answered) {
           changeRequest(answered.id, { status: message.ok ? 'confirmed' : 'refused' });
-          sendOldest();
         }
         if (answered?.type === 'book') update(finishBooking(answered, message.ticket));
         else if (answered?.type === 'hold' && !message.ok) {
           update({ notice: { type: 'lost', seats: answered.seats } });
+        } else if (answered?.type === 'cancel') {
+          cancelled.add(answered.ticketId);
+          const tickets = getSnapshot().tickets.filter(({ id }) => !cancelled.has(id));
+          update({ ...news, tickets });
         } else update(news);
+
+        // Last, because the next answer could come before this one is dealt with.
+        if (answered) {
+          sendOldest();
+          update({});
+        }
         break;
       }
     }
@@ -279,6 +305,14 @@ export function createBookingStore(connection: Connection, session: string) {
       return id;
     },
 
+    /** Gives a ticket back. It stays on the screen until the server confirms it. */
+    cancel(ticketId: string) {
+      const { tickets, cancelling } = getSnapshot();
+      if (cancelling.has(ticketId) || !tickets.some(({ id }) => id === ticketId)) return;
+      addRequest({ type: 'cancel', ticketId });
+      update({});
+    },
+
     /**
      * Called when the countdown ends. The seats are gone whether or not the
      * server can be reached, so show that now and check with it afterwards.
@@ -291,8 +325,11 @@ export function createBookingStore(connection: Connection, session: string) {
       if (expiresAt === null || Date.now() < expiresAt || isBooking()) return;
 
       confirmed = { ...confirmed, seats: [], expiresAt: null };
-      for (const { id } of waiting()) changeRequest(id, { status: 'timed-out' });
-      clearTimeout(retryTimer);
+      // Cancelling a ticket has nothing to do with this countdown.
+      for (const { id, type } of waiting()) {
+        if (type !== 'cancel') changeRequest(id, { status: 'timed-out' });
+      }
+      sendOldest();
       sync();
       update({ notice: { type: 'expired' } });
     },
@@ -319,6 +356,7 @@ function applyRequest(seats: readonly number[], request: SeatRequest): readonly 
     case 'release':
       return seats.filter((held) => held !== request.seat);
     case 'book':
+    case 'cancel':
       return seats;
   }
 }
@@ -332,5 +370,7 @@ function toMessage(request: SeatRequest): ClientMessage {
       return { type: 'release', requestId, seat: request.seat };
     case 'book':
       return { type: 'book', requestId, seats: request.seats, name: request.name };
+    case 'cancel':
+      return { type: 'cancel', requestId, ticketId: request.ticketId };
   }
 }

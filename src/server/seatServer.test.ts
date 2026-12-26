@@ -253,6 +253,40 @@ describe('booking', () => {
     expect(second.last()).toMatchObject({ ok: false });
   });
 
+  it('puts the seats back on sale when a ticket is cancelled', () => {
+    first.hold(5);
+    first.send(book([5], 2));
+    const reply = first.last();
+    const ticketId = (reply?.type === 'reply' && reply.ticket?.id) || '';
+    second.received.length = 0;
+
+    first.send({ type: 'cancel', requestId: 3, ticketId });
+    expect(first.last()).toMatchObject({ requestId: 3, ok: true });
+    expect(second.last()).toMatchObject({ freed: [5] });
+    second.hold(5);
+    expect(second.last()).toMatchObject({ ok: true });
+
+    // The same request again must not take the seat from its new owner.
+    first.send({ type: 'cancel', requestId: 3, ticketId });
+    first.send({ type: 'hold', requestId: 4, seats: [5] });
+    expect(first.last()).toMatchObject({ ok: false });
+    first.send({ type: 'sync', session: first.session });
+    expect(first.last()).toMatchObject({ tickets: [] });
+  });
+
+  it("does not let anyone cancel someone else's ticket", () => {
+    first.hold(5);
+    first.send(book([5], 2));
+    const reply = first.last();
+    const ticketId = (reply?.type === 'reply' && reply.ticket?.id) || '';
+
+    second.send({ type: 'cancel', requestId: 1, ticketId });
+    second.send({ type: 'hold', requestId: 2, seats: [5] });
+    expect(second.last()).toMatchObject({ ok: false });
+    first.send({ type: 'sync', session: first.session });
+    expect(first.last()).toMatchObject({ tickets: [{ id: ticketId }] });
+  });
+
   it('books nothing when the time has run out', () => {
     first.hold(5);
     vi.setSystemTime(Date.now() + HOLD_MS + 1);

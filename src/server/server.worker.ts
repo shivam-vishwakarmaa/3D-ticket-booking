@@ -37,8 +37,9 @@ async function serve(port: Port) {
 
   const server = await starting;
   const receive = server.connect((message) => {
-    // Nobody should hear that they have a ticket before it is safely stored.
-    if (message.type === 'reply' && message.ticket) {
+    // Nobody should hear that a ticket is bought or cancelled before that is
+    // safely stored.
+    if (message.type === 'reply') {
       storage.save(server.save()).then(() => port.postMessage(message));
     } else {
       port.postMessage(message);

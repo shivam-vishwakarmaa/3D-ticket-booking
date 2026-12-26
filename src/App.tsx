@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { CALM } from './booking/chaos';
-import { BookingContext, getBookingStore, useChaos } from './booking/useBooking';
+import {
+  BookingContext,
+  getBookingStore,
+  useAllBookings,
+  useChaos,
+} from './booking/useBooking';
+import { type Concert, findConcert, formatDate } from './concerts/concerts';
 import { ConcertPage } from './pages/ConcertPage';
 import { ConcertsPage } from './pages/ConcertsPage';
-import { type Concert, findConcert, formatDate } from './concerts/concerts';
-import { concertsLink, type Route, useRoute } from './router';
+import { TicketsPage } from './pages/TicketsPage';
+import { concertsLink, type Route, TICKETS_LINK, useRoute } from './router';
 import { VIEW_PANEL_ID } from './useFocus';
 
 export function App() {
@@ -49,15 +55,23 @@ export function App() {
             </button>
           </>
         )}
+        <TicketsLink isCurrent={route.page === 'tickets'} />
       </header>
 
       {concert ? (
         <BookingContext value={getBookingStore(concert.id)}>
           {/* The key starts again with nothing selected in the next concert. */}
-          <ConcertPage key={concert.id} concert={concert} isChaosOpen={isChaosOpen} />
+          <ConcertPage
+            key={concert.id}
+            concert={concert}
+            startSeat={route.page === 'concert' ? route.seat : null}
+            isChaosOpen={isChaosOpen}
+          />
         </BookingContext>
       ) : route.page === 'concerts' ? (
         <ConcertsPage filters={route.filters} lastConcertId={lastConcertId} />
+      ) : route.page === 'tickets' ? (
+        <TicketsPage />
       ) : (
         <main id={VIEW_PANEL_ID} className="concerts-page" tabIndex={-1}>
           <h1>This page does not exist</h1>
@@ -67,6 +81,17 @@ export function App() {
         </main>
       )}
     </div>
+  );
+}
+
+/** On its own, so that a seat being sold does not redraw the whole page. */
+function TicketsLink({ isCurrent }: { isCurrent: boolean }) {
+  const bookings = [...useAllBookings().values()];
+  const count = bookings.reduce((sum, { tickets }) => sum + tickets.length, 0);
+  return (
+    <a className="tickets-link" href={TICKETS_LINK} aria-current={isCurrent ? 'page' : undefined}>
+      <span className="wide-only">My </span>tickets{count > 0 && ` (${count})`}
+    </a>
   );
 }
 
@@ -88,8 +113,10 @@ function usePageChange(route: Route, concert: Concert | undefined): string | nul
   useEffect(() => {
     document.title = concert
       ? `${concert.artist} at ${concert.venue.name} | SeatStorm`
-      : 'SeatStorm: see the view before you book';
-  }, [concert]);
+      : page === 'tickets'
+        ? 'My tickets | SeatStorm'
+        : 'SeatStorm: see the view before you book';
+  }, [concert, page]);
 
   useEffect(() => {
     // The first page starts at its top, like any other website.

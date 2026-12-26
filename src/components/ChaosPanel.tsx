@@ -83,6 +83,7 @@ export function ChaosPanel({ layout }: { layout: SeatLayout }) {
 }
 
 function describeRequest(request: SeatRequest, layout: SeatLayout): string {
+  if (request.type === 'cancel') return `Cancel ticket ${request.ticketId}`;
   if (request.type === 'release') return `Release ${seatName(layout, request.seat)}`;
   const verb = request.type === 'hold' ? 'Hold' : 'Book';
   const [first] = request.seats;

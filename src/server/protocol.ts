@@ -17,7 +17,9 @@ export type ClientMessage =
   /** Holds every one of these seats, or none of them. */
   | { type: 'hold'; requestId: number; seats: readonly number[] }
   /** Books every held seat, or none of them. */
-  | { type: 'book'; requestId: number; seats: readonly number[]; name: string };
+  | { type: 'book'; requestId: number; seats: readonly number[]; name: string }
+  /** Gives a ticket back, and puts its seats on sale again. */
+  | { type: 'cancel'; requestId: number; ticketId: string };
 
 /** The seats a person really holds, according to the server. */
 export interface ConfirmedHolds {

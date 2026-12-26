@@ -10,6 +10,8 @@ async function expectNoProblems(page: Page) {
 test('has no detectable accessibility problems on any screen', async ({ page }) => {
   await page.goto('/');
   await expectNoProblems(page);
+  await page.goto('/#/tickets');
+  await expectNoProblems(page);
 
   await openArena(page);
   await expectNoProblems(page);

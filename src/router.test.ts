@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_FILTERS } from './concerts/filterConcerts';
-import { concertLink, concertsLink, parseRoute } from './router';
+import { concertLink, concertsLink, parseRoute, TICKETS_LINK } from './router';
 
 describe('parseRoute', () => {
   it('starts at the list of concerts', () => {
@@ -16,13 +16,22 @@ describe('parseRoute', () => {
     expect(parseRoute(concertLink('paper-monsoon'))).toEqual({
       page: 'concert',
       id: 'paper-monsoon',
+      seat: null,
     });
+    expect(parseRoute(concertLink('paper-monsoon', 0))).toMatchObject({ seat: 0 });
+    expect(parseRoute(TICKETS_LINK)).toEqual({ page: 'tickets' });
   });
 
   it('ignores filters that make no sense', () => {
     const { page, ...rest } = parseRoute('#/?genre=Shouting&sort=constructor&colour=red');
     expect(page).toBe('concerts');
     expect(rest).toEqual({ filters: NO_FILTERS });
+  });
+
+  it('ignores a seat that is not a number', () => {
+    for (const seat of ['front', '-1', '1.5', '']) {
+      expect(parseRoute(`#/concerts/x?seat=${seat}`)).toMatchObject({ seat: null });
+    }
   });
 
   it('knows when a page does not exist', () => {

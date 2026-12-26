@@ -1,11 +1,12 @@
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { BoughtTicket } from '../booking/bookingStore';
 import { useBooking, useBookingStore } from '../booking/useBooking';
-import { type Concert, formatDate } from '../concerts/concerts';
+import type { Concert } from '../concerts/concerts';
 import { formatPrice } from '../venue/priceCategories';
 import { describeSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout } from '../venue/types';
 import { Countdown } from './Countdown';
+import { TicketFacts } from './TicketFacts';
 
 /** A booking being made, by its request, or a ticket that already exists. */
 export type ShownBooking = { requestId: number } | { ticketId: string };
@@ -153,36 +154,7 @@ function TicketDetails({ ticket, concert, layout }: TicketDetailsProps) {
       <h2 id="checkout-title" ref={title} tabIndex={-1}>
         You are going to see {concert.artist}
       </h2>
-      <dl>
-        <div>
-          <dt>Name</dt>
-          <dd>{ticket.name}</dd>
-        </div>
-        <div>
-          <dt>Date</dt>
-          <dd>{formatDate(concert.date)}</dd>
-        </div>
-        <div>
-          <dt>Venue</dt>
-          <dd>
-            {concert.venue.name}, {concert.venue.city}
-          </dd>
-        </div>
-        <div>
-          <dt>{ticket.seats.length === 1 ? 'Seat' : 'Seats'}</dt>
-          {ticket.seats.map((seat) => (
-            <dd key={seat}>{seatName(layout, seat)}</dd>
-          ))}
-        </div>
-        <div>
-          <dt>Total</dt>
-          <dd>{formatPrice(ticket.total)}</dd>
-        </div>
-        <div>
-          <dt>Ticket number</dt>
-          <dd className="ticket-number">{ticket.id}</dd>
-        </div>
-      </dl>
+      <TicketFacts ticket={ticket} concert={concert} layout={layout} />
     </article>
   );
 }

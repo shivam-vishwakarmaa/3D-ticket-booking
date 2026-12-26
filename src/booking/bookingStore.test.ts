@@ -248,6 +248,57 @@ describe('booking', () => {
   });
 });
 
+describe('cancelling a ticket', () => {
+  const ticket = { id: 'ABC', name: 'Asha', seats: [7], total: 8_000 };
+  beforeEach(() => app.deliver(snapshot(0, [1, 2, 7], [ticket])));
+
+  it('keeps the ticket until the server confirms, and asks only once', () => {
+    app.store.cancel('ABC');
+    app.store.cancel('ABC');
+    expect(state().tickets).toHaveLength(1);
+    expect(state().cancelling).toEqual(new Set(['ABC']));
+    expect(app.sent.filter(({ type }) => type === 'cancel')).toHaveLength(1);
+
+    app.deliver({ type: 'reply', requestId: 1, ok: true, yours: NOTHING });
+    expect(state().tickets).toEqual([]);
+    expect(state().cancelling.size).toBe(0);
+  });
+
+  it('does not bring it back when an old snapshot arrives late', () => {
+    app.store.cancel('ABC');
+    app.deliver({ type: 'reply', requestId: 1, ok: true, yours: NOTHING });
+    app.deliver(snapshot(0, [1, 2, 7], [ticket]));
+    expect(state().tickets).toEqual([]);
+  });
+
+  it('stays cancelled when both answers come at once', () => {
+    app.store.hold([8]);
+    app.deliver({ type: 'reply', requestId: 1, ok: true, yours: holding([8], 1) });
+    app.store.book('Asha');
+    // A snapshot brings the ticket before the reply does, and it is cancelled.
+    const bought = { ...ticket, id: 'NEW', seats: [8] };
+    app.deliver(snapshot(0, [1, 2, 7, 8], [ticket, bought]));
+    app.store.cancel('NEW');
+    // This server answers the cancellation in the same instant that it is sent.
+    const yours = { ...NOTHING, revision: 2 };
+    app.sent.push = (message) => {
+      if (message.type === 'cancel') app.deliver({ type: 'reply', requestId: 3, ok: true, yours });
+      return 0;
+    };
+    app.deliver({ type: 'reply', requestId: 2, ok: true, ticket: bought, yours });
+    expect(state().tickets.map(({ id }) => id)).toEqual(['ABC']);
+  });
+
+  it('carries on when the countdown of other seats ends', () => {
+    app.store.hold([8]);
+    app.store.cancel('ABC');
+    vi.advanceTimersByTime(HOLD_MS);
+    app.sent.length = 0;
+    app.store.checkExpiry();
+    expect(app.sent).toContainEqual({ type: 'cancel', requestId: 2, ticketId: 'ABC' });
+  });
+});
+
 describe('running out of time', () => {
   it('releases the seats at the deadline, even with no connection', () => {
     app.store.hold([7]);

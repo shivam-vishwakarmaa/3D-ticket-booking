@@ -6,7 +6,9 @@ import { createStore } from './store';
 /** Which page to show. It is worked out from the address and nothing else. */
 export type Route =
   | { page: 'concerts'; filters: Filters }
-  | { page: 'concert'; id: string }
+  /** `seat` is one to sit in straight away, such as from a ticket. */
+  | { page: 'concert'; id: string; seat: number | null }
+  | { page: 'tickets' }
   | { page: 'not-found' };
 
 /**
@@ -18,7 +20,11 @@ export function parseRoute(hash: string): Route {
   const parts = path.split('/').filter(Boolean);
 
   if (parts.length === 0) return { page: 'concerts', filters: parseFilters(query) };
-  if (parts.length === 2 && parts[0] === 'concerts') return { page: 'concert', id: parts[1]! };
+  if (parts.length === 1 && parts[0] === 'tickets') return { page: 'tickets' };
+  if (parts.length === 2 && parts[0] === 'concerts') {
+    const seat = new URLSearchParams(query).get('seat') ?? '';
+    return { page: 'concert', id: parts[1]!, seat: /^\d+$/.test(seat) ? Number(seat) : null };
+  }
   return { page: 'not-found' };
 }
 
@@ -44,9 +50,11 @@ export function concertsLink(filters: Filters = NO_FILTERS): string {
   return query ? `#/?${query}` : '#/';
 }
 
-export function concertLink(id: string): string {
-  return `#/concerts/${id}`;
+export function concertLink(id: string, seat?: number): string {
+  return seat === undefined ? `#/concerts/${id}` : `#/concerts/${id}?seat=${seat}`;
 }
+
+export const TICKETS_LINK = '#/tickets';
 
 const route = createStore<Route>(parseRoute(globalThis.location?.hash ?? ''));
 const update = () => route.set(parseRoute(window.location.hash));

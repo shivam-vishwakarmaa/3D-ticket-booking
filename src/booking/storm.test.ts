@@ -45,6 +45,8 @@ describe('a storm', () => {
     // A seat the person let go of must never come back, not even for a moment.
     const letGo = new Set<number>();
     const cameBack = new Set<number>();
+    const askedToCancel = new Set<string>();
+    const askedOnThisPage = new Set<string>();
 
     const openPage = () => {
       let deliver: (message: ServerMessage) => void = () => {};
@@ -64,6 +66,7 @@ describe('a storm', () => {
       // A release that was not sent before a refresh is forgotten, like any
       // other change on a page that was not saved yet.
       letGo.clear();
+      askedOnThisPage.clear();
       store.subscribe(() => {
         if (page.store !== store) return;
         for (const seat of store.getSnapshot().seats) if (letGo.has(seat)) cameBack.add(seat);
@@ -74,7 +77,7 @@ describe('a storm', () => {
 
     for (let press = 0; press < 40; press++) {
       const { store } = page;
-      const { seats, isBooking } = store.getSnapshot();
+      const { seats, isBooking, tickets } = store.getSnapshot();
       const held = seats[Math.floor(random() * seats.length)];
       if (random() < 0.08) {
         page.close();
@@ -85,6 +88,11 @@ describe('a storm', () => {
           server.openDoors();
         }
         page = openPage();
+      } else if (random() < 0.05 && tickets.length > 0) {
+        const { id } = tickets[Math.floor(random() * tickets.length)]!;
+        askedToCancel.add(id);
+        askedOnThisPage.add(id);
+        store.cancel(id);
       } else if (isBooking) {
         // Impatient people press the button again.
         store.book('Asha');
@@ -116,9 +124,17 @@ describe('a storm', () => {
     if (truth?.type !== 'snapshot') throw new Error('Expected a snapshot');
 
     const { seats, taken, requests, tickets } = page.store.getSnapshot();
-    // The person has every ticket they were sold, once, and no imaginary ones.
-    expect(new Map(tickets.map((ticket) => [ticket.id, ticket.seats]))).toEqual(sold);
-    expect(tickets).toHaveLength(sold.size);
+    const ids = tickets.map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // The person has every ticket they were sold and did not cancel, and no
+    // imaginary ones. A cancellation can get lost, but only in a refresh.
+    for (const { id, seats } of tickets) expect(sold.get(id)).toEqual(seats);
+    for (const id of sold.keys()) if (!askedToCancel.has(id)) expect(ids).toContain(id);
+    for (const id of askedOnThisPage) expect(ids).not.toContain(id);
+    const mine = server.save().sessions.find(({ id }) => id === 'me');
+    expect(sorted(tickets.flatMap(({ seats }) => seats))).toEqual(
+      sorted((mine?.tickets ?? []).flatMap(({ seats }) => seats)),
+    );
     const booked = tickets.flatMap((ticket) => ticket.seats);
     expect(new Set(booked).size).toBe(booked.length);
     expect([...cameBack]).toEqual([]);

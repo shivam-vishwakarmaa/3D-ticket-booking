@@ -16,3 +16,25 @@ export function getSession(): string {
     return crypto.randomUUID();
   }
 }
+
+const ACTIVE_KEY = 'seatstorm-active-concerts';
+
+/** The concerts where this person holds seats or has tickets. */
+export function getActiveConcerts(): string[] {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(ACTIVE_KEY) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setActiveConcert(concertId: string, isActive: boolean) {
+  const others = getActiveConcerts().filter((id) => id !== concertId);
+  try {
+    const active = isActive ? [...others, concertId] : others;
+    sessionStorage.setItem(ACTIVE_KEY, JSON.stringify(active));
+  } catch {
+    // Without storage, a refresh starts over anyway.
+  }
+}

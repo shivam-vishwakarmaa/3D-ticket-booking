@@ -170,6 +170,18 @@ export function createSeatServer({
     return ticket;
   };
 
+  /** Also succeeds if the ticket is already gone, as that is what they wanted. */
+  const cancelTicket = (client: Client, ticketId: string) => {
+    const { session } = client;
+    const ticket = session.tickets.find(({ id }) => id === ticketId);
+    if (!ticket) return;
+
+    session.tickets = session.tickets.filter((other) => other !== ticket);
+    for (const seat of ticket.seats) owners.delete(seat);
+    tell(client, { freed: ticket.seats });
+    tellOthers(session, { freed: ticket.seats });
+  };
+
   const handleRequest = (
     client: Client,
     request: Extract<ClientMessage, { requestId: number }>,
@@ -189,6 +201,9 @@ export function createSeatServer({
           : { requestId, ok: false };
       } else if (request.type === 'hold') {
         client.lastReply = { requestId, ok: tryToHold(client.session, request.seats) };
+      } else if (request.type === 'cancel') {
+        cancelTicket(client, request.ticketId);
+        client.lastReply = { requestId, ok: true };
       } else {
         client.session.holds.release(request.seat);
         client.lastReply = { requestId, ok: true };

@@ -24,14 +24,19 @@ const VenueScene = lazy(() => import('../scene/VenueScene'));
 
 interface ConcertPageProps {
   concert: Concert;
+  /** A seat to sit in straight away, if the address names one. */
+  startSeat: number | null;
   isChaosOpen: boolean;
 }
 
 /** Everything about choosing and booking seats for one concert. */
-export function ConcertPage({ concert, isChaosOpen }: ConcertPageProps) {
+export function ConcertPage({ concert, startSeat, isChaosOpen }: ConcertPageProps) {
   const { venue } = concert;
   const layout = useMemo(() => createSeatLayout(venue), [venue]);
-  const [view, setView] = useState<View>(ARENA);
+  const [view, setView] = useState<View>(() =>
+    // The address can name a seat that this venue does not have.
+    startSeat !== null && startSeat < layout.count ? { type: 'seat', seat: startSeat } : ARENA,
+  );
   const [highlighted, setHighlighted] = useState<PriceCategoryId | null>(null);
   const [isBrowsing, setIsBrowsing] = useState(false);
   const [lastSeat, setLastSeat] = useState<number | null>(null);
