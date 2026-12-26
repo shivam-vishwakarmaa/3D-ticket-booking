@@ -8,6 +8,7 @@ import { Comparison } from './components/Comparison';
 import { HeldSeats } from './components/HeldSeats';
 import type { SeatStatus } from './components/HoldButton';
 import { PriceGuide } from './components/PriceGuide';
+import { SceneBoundary } from './components/SceneBoundary';
 import { SeatBrowser } from './components/SeatBrowser';
 import { SeatFinder } from './components/SeatFinder';
 import { SeatPanel } from './components/SeatPanel';
@@ -68,18 +69,20 @@ export function Concert({ venue, isChaosOpen }: ConcertProps) {
   return (
     <main className="app-main">
       <div className="scene">
-        <Suspense fallback={<p className="scene-loading">Loading the arena…</p>}>
-          <VenueScene
-            venue={venue}
-            layout={layout}
-            view={view}
-            yourSeats={yourSeats}
-            takenSeats={booking.taken}
-            // Faded seats would spoil the view from a seat.
-            highlighted={isInArena ? highlighted : null}
-            onPickSeat={pick}
-          />
-        </Suspense>
+        <SceneBoundary>
+          <Suspense fallback={<p className="scene-loading">Loading the arena…</p>}>
+            <VenueScene
+              venue={venue}
+              layout={layout}
+              view={view}
+              yourSeats={yourSeats}
+              takenSeats={booking.taken}
+              // Faded seats would spoil the view from a seat.
+              highlighted={isInArena ? highlighted : null}
+              onPickSeat={pick}
+            />
+          </Suspense>
+        </SceneBoundary>
         {/* Shown while the scene has the focus. Its label says the same. */}
         <p className="key-hint" aria-hidden="true">
           Arrow keys turn the view. Plus and minus zoom.

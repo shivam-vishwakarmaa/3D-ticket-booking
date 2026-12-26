@@ -4,11 +4,13 @@ import type { PriceCategoryId } from '../venue/priceCategories';
 import { nearestSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
 import type { View } from '../view';
+import { AdaptiveResolution } from './AdaptiveResolution';
 import { CameraRig } from './CameraRig';
 import { orbitFor } from './cameraPoses';
 import { STAGE } from './dimensions';
 import { Ground } from './Ground';
 import { SeatMarkers } from './SeatMarkers';
+import { clickedSeat } from './seatMeshes';
 import { Seats } from './Seats';
 import { SplitView } from './SplitView';
 import { Stage } from './Stage';
@@ -56,7 +58,9 @@ export default function VenueScene({
 
     // Seats are tiny from far away, so a click between two rows picks the
     // closest seat instead of doing nothing.
-    const seat = event.instanceId ?? nearestSeat(layout, event.point, SEAT_REACH);
+    const seat =
+      clickedSeat(event.object, event.instanceId) ??
+      nearestSeat(layout, event.point, SEAT_REACH);
     if (seat !== null) onPickSeat(seat);
   };
 
@@ -64,8 +68,6 @@ export default function VenueScene({
     <Canvas
       // Draw a frame only when something changes, so an idle page costs no battery.
       frameloop="demand"
-      // Very dense phone screens would otherwise draw up to nine times the pixels.
-      dpr={[1, 2]}
       camera={{ position: orbit.start, fov: 45, near: 0.1, far: 1500 }}
       onCreated={({ camera, size }) => {
         if (size.width < size.height) {
@@ -80,6 +82,7 @@ export default function VenueScene({
       aria-roledescription="3D view"
       aria-label={`3D view of ${describeView(view, venue, layout)}. Arrow keys turn it, and plus and minus zoom.`}
     >
+      <AdaptiveResolution />
       <color attach="background" args={['#10131c']} />
       <fog attach="fog" args={['#10131c', 260 * orbit.scale, 560 * orbit.scale]} />
 
