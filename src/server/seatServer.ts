@@ -1,7 +1,7 @@
 import { createHoldStore, type HoldStore } from '../booking/holdStore';
 import type { PriceCategoryId } from '../venue/priceCategories';
 import type { SeatRow } from '../venue/types';
-import type { ClientMessage, ServerMessage } from './protocol';
+import type { ClientMessage, ConfirmedHolds, ServerMessage } from './protocol';
 
 /** The share of seats already sold in each category when the doors open. */
 const DEMAND: Record<PriceCategoryId, number> = {
@@ -17,10 +17,20 @@ const CHANGE_OF_MIND_MS = 8_000;
 interface Client {
   send: (message: ServerMessage) => void;
   holds: HoldStore;
+  /** Counts the changes sent to this person. */
+  version: number;
+  /** Counts the changes to this person's own seats. */
+  revision: number;
+  /** The newest request handled, kept in case its reply gets lost. */
+  lastReply: { requestId: number; ok: boolean } | null;
 }
-
 /** Stands in for all the simulated buyers. */
 const PUBLIC = 'public';
+
+interface SeatChanges {
+  taken?: readonly number[];
+  freed?: readonly number[];
+}
 
 interface SeatServerOptions {
   rows: readonly SeatRow[];
@@ -36,17 +46,24 @@ export function createSeatServer({ rows, random = Math.random }: SeatServerOptio
   const owners = new Map<number, Client | typeof PUBLIC>();
   const clients = new Set<Client>();
 
-  const tellOthers = (
-    client: Client | null,
-    changes: { taken?: readonly number[]; freed?: readonly number[] },
-  ) => {
-    const message = { type: 'changes', taken: [], freed: [], ...changes } as const;
-    for (const other of clients) if (other !== client) other.send(message);
+  const holdsOf = ({ holds, revision }: Client): ConfirmedHolds => {
+    const { seats, expiresAt } = holds.getSnapshot();
+    return { seats, expiresAt, revision };
   };
 
-  const holdsOf = (client: Client) => {
-    const { seats, expiresAt } = client.holds.getSnapshot();
-    return { seats, expiresAt };
+  const tell = (client: Client, changes: SeatChanges) => {
+    client.version++;
+    client.send({
+      type: 'changes',
+      version: client.version,
+      taken: changes.taken ?? [],
+      freed: changes.freed ?? [],
+      yours: holdsOf(client),
+    });
+  };
+
+  const tellOthers = (client: Client | null, changes: SeatChanges) => {
+    for (const other of clients) if (other !== client) tell(other, changes);
   };
 
   /** Keeps `owners` in step with one person's holds, whatever changed them. */
@@ -57,14 +74,15 @@ export function createSeatServer({ rows, random = Math.random }: SeatServerOptio
       const taken = after.filter((seat) => !before.includes(seat));
       const freed = before.filter((seat) => !after.includes(seat));
       before = after;
+      client.revision++;
 
       for (const seat of taken) owners.set(seat, client);
       for (const seat of freed) owners.delete(seat);
       tellOthers(client, { taken, freed });
-      if (timedOut) client.send({ type: 'expired' });
+      // Other changes were asked for, so the reply already covers them.
+      if (timedOut) tell(client, {});
     });
   };
-
   const tryToHold = (client: Client, seat: number): boolean => {
     const owner = owners.get(seat);
     // The seat may only look taken because its owner's timer is running late.
@@ -74,46 +92,54 @@ export function createSeatServer({ rows, random = Math.random }: SeatServerOptio
     return !isTaken && client.holds.hold(seat);
   };
 
+  const handleRequest = (
+    client: Client,
+    { type, seat, requestId }: Extract<ClientMessage, { requestId: number }>,
+  ) => {
+    const lastId = client.lastReply?.requestId ?? 0;
+    // A late copy of a request that was already answered. Acting on it could
+    // take a seat back after the person released it.
+    if (requestId < lastId) return;
+
+    // The same request again means the reply was lost, so only reply again.
+    if (requestId > lastId) {
+      let ok = true;
+      if (type === 'hold') ok = tryToHold(client, seat);
+      else client.holds.release(seat);
+      client.lastReply = { requestId, ok };
+    }
+    client.send({ type: 'reply', ...client.lastReply!, yours: holdsOf(client) });
+  };
+
+  const join = (send: Client['send']): Client => {
+    const client = { send, holds: createHoldStore(), version: 0, revision: 0, lastReply: null };
+    watchHolds(client);
+    clients.add(client);
+    return client;
+  };
+
   const connect = (send: Client['send']) => {
     let client: Client | null = null;
 
     return (message: ClientMessage) => {
-      if (message.type === 'hello') {
-        client = { send, holds: createHoldStore() };
-        watchHolds(client);
-        clients.add(client);
-        send({ type: 'snapshot', taken: [...owners.keys()], yours: holdsOf(client) });
+      if (message.type === 'sync') {
+        client ??= join(send);
+        client.holds.releaseIfExpired();
+        const taken = [...owners].filter(([, owner]) => owner !== client).map(([seat]) => seat);
+        send({ type: 'snapshot', version: client.version, taken, yours: holdsOf(client) });
         return;
       }
       if (!client) return;
 
-      switch (message.type) {
-        case 'hold': {
-          const ok = tryToHold(client, message.seat);
-          send({ type: 'reply', requestId: message.requestId, ok, yours: holdsOf(client) });
-          break;
-        }
-        case 'release':
-          client.holds.release(message.seat);
-          send({
-            type: 'reply',
-            requestId: message.requestId,
-            ok: true,
-            yours: holdsOf(client),
-          });
-          break;
-        case 'check-expiry':
-          client.holds.releaseIfExpired();
-          break;
-        case 'goodbye':
-          clients.delete(client);
-          for (const seat of client.holds.getSnapshot().seats) client.holds.release(seat);
-          client = null;
-          break;
+      if (message.type === 'goodbye') {
+        clients.delete(client);
+        for (const seat of client.holds.getSnapshot().seats) client.holds.release(seat);
+        client = null;
+        return;
       }
+      handleRequest(client, message);
     };
   };
-
   const groupSize = () => 1 + Math.floor(random() * LARGEST_GROUP);
 
   const sellEarlySeats = () => {

@@ -15,9 +15,9 @@ export function connectToServer(): Connection {
 
   // Give up held seats when the tab closes, instead of blocking them.
   window.addEventListener('pagehide', () => send({ type: 'goodbye' }));
-  // The Back button can bring a closed page back to life, so join again.
+  // The Back button can bring a closed page back to life with old seat data.
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) send({ type: 'hello' });
+    if (event.persisted) window.location.reload();
   });
 
   return {

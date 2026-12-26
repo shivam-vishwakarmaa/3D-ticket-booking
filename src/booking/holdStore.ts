@@ -1,3 +1,5 @@
+import { createStore } from '../store';
+
 export const HOLD_MS = 2 * 60 * 1000;
 export const MAX_HELD_SEATS = 6;
 
@@ -20,69 +22,63 @@ export type HoldStore = ReturnType<typeof createHoldStore>;
  * one at a time would let someone keep a whole row forever.
  */
 export function createHoldStore() {
-  let state: HoldState = { seats: [], expiresAt: null, timedOut: false };
+  const { getSnapshot, subscribe, set } = createStore<HoldState>({
+    seats: [],
+    expiresAt: null,
+    timedOut: false,
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const listeners = new Set<() => void>();
-
-  const update = (next: HoldState) => {
-    state = next;
-    for (const listener of listeners) listener();
-  };
 
   /**
    * Compares against the clock instead of trusting the timer, because browsers
    * delay timers in background tabs and while a laptop sleeps.
    */
   const releaseIfExpired = () => {
-    if (state.expiresAt === null || Date.now() < state.expiresAt) return;
+    const { expiresAt } = getSnapshot();
+    if (expiresAt === null || Date.now() < expiresAt) return;
     clearTimeout(timer);
-    update({ seats: [], expiresAt: null, timedOut: true });
+    set({ seats: [], expiresAt: null, timedOut: true });
   };
 
   const waitForExpiry = () => {
-    if (state.expiresAt === null) return;
+    const { expiresAt } = getSnapshot();
+    if (expiresAt === null) return;
     timer = setTimeout(() => {
       releaseIfExpired();
       // Timers can also fire slightly early, so wait again if needed.
       waitForExpiry();
-    }, state.expiresAt - Date.now());
+    }, expiresAt - Date.now());
   };
 
   return {
-    getSnapshot: () => state,
-
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-
+    getSnapshot,
+    subscribe,
     releaseIfExpired,
 
     /** Returns false if the person already holds as many seats as allowed. */
     hold(seat: number): boolean {
       releaseIfExpired();
-      if (state.seats.includes(seat)) return true;
-      if (state.seats.length >= MAX_HELD_SEATS) return false;
+      const { seats, expiresAt } = getSnapshot();
+      if (seats.includes(seat)) return true;
+      if (seats.length >= MAX_HELD_SEATS) return false;
 
-      const isFirst = state.expiresAt === null;
-      update({
-        seats: [...state.seats, seat],
-        expiresAt: state.expiresAt ?? Date.now() + HOLD_MS,
+      set({
+        seats: [...seats, seat],
+        expiresAt: expiresAt ?? Date.now() + HOLD_MS,
         timedOut: false,
       });
-      if (isFirst) waitForExpiry();
+      if (expiresAt === null) waitForExpiry();
       return true;
     },
 
     release(seat: number) {
       releaseIfExpired();
+      const state = getSnapshot();
       if (!state.seats.includes(seat)) return;
 
       const seats = state.seats.filter((held) => held !== seat);
       if (seats.length === 0) clearTimeout(timer);
-      update({ ...state, seats, expiresAt: seats.length === 0 ? null : state.expiresAt });
+      set({ ...state, seats, expiresAt: seats.length === 0 ? null : state.expiresAt });
     },
   };
 }

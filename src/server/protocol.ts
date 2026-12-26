@@ -1,22 +1,37 @@
-/** The messages that travel between a browser tab and the seat server. */
+/**
+ * The messages that travel between a browser tab and the seat server.
+ *
+ * Any message can be delayed, lost, repeated or overtaken by another, so each
+ * one carries enough information for the receiver to notice.
+ */
 
 export type ClientMessage =
-  | { type: 'hello' }
+  /** Asks for a snapshot. The first one also joins the server. */
+  | { type: 'sync' }
   | { type: 'goodbye' }
-  | { type: 'hold' | 'release'; requestId: number; seat: number }
-  /** Sent when the countdown reaches zero, in case the server's timer is late. */
-  | { type: 'check-expiry' };
+  /** `requestId` goes up with each request, and stays the same on a retry. */
+  | { type: 'hold' | 'release'; requestId: number; seat: number };
 
 /** The seats a person really holds, according to the server. */
 export interface ConfirmedHolds {
   seats: readonly number[];
   expiresAt: number | null;
+  /** Goes up with every change, so an older copy can be recognised. */
+  revision: number;
+}
+
+/** Seats that other people have just taken or given up. */
+export interface Changes {
+  type: 'changes';
+  /** Goes up by one each time, so a missing message leaves a gap. */
+  version: number;
+  taken: readonly number[];
+  freed: readonly number[];
+  yours: ConfirmedHolds;
 }
 
 export type ServerMessage =
-  /** Everything a tab needs to start. `taken` leaves out the tab's own seats. */
-  | { type: 'snapshot'; taken: readonly number[]; yours: ConfirmedHolds }
-  /** Seats that other people have just taken or given up. */
-  | { type: 'changes'; taken: readonly number[]; freed: readonly number[] }
-  | { type: 'reply'; requestId: number; ok: boolean; yours: ConfirmedHolds }
-  | { type: 'expired' };
+  /** The whole picture after `version`. `taken` leaves out the tab's own seats. */
+  | { type: 'snapshot'; version: number; taken: readonly number[]; yours: ConfirmedHolds }
+  | Changes
+  | { type: 'reply'; requestId: number; ok: boolean; yours: ConfirmedHolds };
