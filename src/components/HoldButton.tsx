@@ -1,6 +1,13 @@
 import { booking } from '../booking/useBooking';
 
-export type SeatStatus = 'connecting' | 'free' | 'held' | 'taken' | 'limit-reached';
+export type SeatStatus =
+  | 'connecting'
+  | 'free'
+  | 'held'
+  | 'booking'
+  | 'booked'
+  | 'taken'
+  | 'limit-reached';
 
 interface HoldButtonProps {
   seat: number;

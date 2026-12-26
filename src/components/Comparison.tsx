@@ -42,6 +42,7 @@ export function Comparison({
               <p>
                 <strong>{formatPrice(price)}</strong>, {Math.round(distanceToStage)} m away
                 {status === 'taken' && ', taken'}
+                {status === 'booked' && ', booked by you'}
               </p>
               <p className="muted">{describeAngle(sideAngle)}</p>
               <div className="actions">

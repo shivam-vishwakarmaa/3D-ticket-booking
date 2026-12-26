@@ -177,6 +177,11 @@ p {
   cursor: pointer;
 }
 
+.text-button:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
 .text-button:hover {
   text-decoration-color: currentcolor;
 }
@@ -241,7 +246,7 @@ p {
   text-wrap: pretty;
 }
 
-.finder {
+.dialog {
   width: min(30rem, 100% - 2rem);
   max-height: calc(100dvh - 2rem);
   padding: 1.25rem;
@@ -249,30 +254,37 @@ p {
   color: var(--text);
 }
 
-.finder::backdrop {
+.dialog::backdrop {
   background: rgb(0 0 0 / 0.6);
 }
 
-.finder h2 {
+.dialog h2 {
   font-size: 1.25rem;
+  text-wrap: balance;
 }
 
-.finder form {
+.dialog form {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: end;
+  justify-items: start;
   gap: 0.75rem;
   margin: 1rem 0;
 }
 
-.finder label {
+.finder form {
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  justify-items: stretch;
+}
+
+.dialog label {
   display: grid;
   gap: 0.25rem;
   color: var(--text-muted);
   font-size: 0.875rem;
 }
 
-.finder select {
+.dialog select,
+.dialog input {
   min-height: 2.75rem;
   border: 1px solid var(--text-muted);
   border-radius: 0.5rem;
@@ -281,6 +293,91 @@ p {
   color: var(--text);
   font: inherit;
   font-size: 1rem;
+}
+
+.dialog input {
+  width: min(20rem, 100%);
+}
+
+.checkout-seats {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checkout-seats li {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 0.5rem 0;
+}
+
+.checkout-seats .checkout-total {
+  border: 0;
+  font-weight: 700;
+}
+
+.checkout-button {
+  display: block;
+  width: calc(100% - 2rem);
+  margin: 0 1rem 1rem;
+}
+
+/* A paper ticket, with a tear line above the number. */
+.ticket {
+  margin-bottom: 0.75rem;
+  border-radius: 0.5rem;
+  padding: 1.25rem;
+  background: var(--text);
+  color: var(--night);
+}
+
+.ticket h2:focus {
+  outline: none;
+}
+
+.ticket dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 1.25rem 0 0;
+}
+
+.ticket dt {
+  color: #565b6b;
+  font-size: 0.875rem;
+}
+
+.ticket dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ticket dl > :last-child {
+  grid-column: 1 / -1;
+  border-top: 2px dashed #9a9fae;
+  padding-top: 1rem;
+}
+
+.ticket .ticket-number {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.tickets {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.375rem 1rem;
+  list-style: none;
+}
+
+.tickets li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .finder-results {
@@ -466,7 +563,7 @@ p {
   transform: translateY(-25%) rotate(45deg);
 }
 
-.held-seats[open] summary::after {
+.held-seats [open] summary::after {
   transform: translateY(25%) rotate(-135deg);
 }
 
@@ -605,6 +702,19 @@ p {
     flex-shrink: 0;
   }
 
+  /* One line while the list is closed, so more of the arena shows. */
+  .held-seats:not(:has([open])) {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+
+  .held-seats:not(:has([open])) .checkout-button {
+    width: auto;
+    margin: 0.375rem 0.375rem 0.375rem 0;
+  }
+
   .button {
     padding: 0 0.75rem;
   }
@@ -627,14 +737,14 @@ p {
   /* With a seat open, move below the seat panel and above the held list. */
   .intro-seated ~ .chaos-panel {
     top: auto;
-    bottom: 5rem;
-    max-height: calc(100% - 18rem);
+    bottom: 5.75rem;
+    max-height: calc(100% - 18.75rem);
   }
 
   /* A message, such as being offline, makes the panels below it taller. */
   .app-main:has(.dock-status:not(:empty)) .intro-seated ~ .chaos-panel {
-    bottom: 10.25rem;
-    max-height: calc(100% - 25rem);
+    bottom: 11rem;
+    max-height: calc(100% - 25.75rem);
   }
 
   .comparison {

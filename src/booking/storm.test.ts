@@ -8,6 +8,7 @@ import { CALM, type ChaosSettings, disturb } from './chaos';
 import type { Connection } from './connection';
 
 const SEATS = 60;
+const prices = { front: 12_000, premium: 8_000, standard: 5_000, value: 3_000, budget: 1_500 };
 const rows: SeatRow[] = [
   { section: 'F1', row: 'A', category: 'premium', firstSeat: 0, seatCount: SEATS },
 ];
@@ -35,11 +36,18 @@ const sorted = (seats: Iterable<number>) => [...seats].sort((a, b) => a - b);
 describe('a storm', () => {
   it.each(Array.from({ length: 50 }, (_, i) => i + 1))('ends in agreement (seed %i)', (seed) => {
     const random = seededRandom(seed);
-    const server = createSeatServer({ rows, random });
+    const server = createSeatServer({ rows, prices, random });
 
     let settings = STORM;
     let deliver: (message: ServerMessage) => void = () => {};
-    const receive = server.connect((message) => deliver(message));
+    // Every ticket the server hands out, including replies that get lost later.
+    const sold = new Map<string, readonly number[]>();
+    const receive = server.connect((message) => {
+      if (message.type === 'reply' && message.ticket) {
+        sold.set(message.ticket.id, message.ticket.seats);
+      }
+      deliver(message);
+    });
     const direct: Connection = {
       send: receive,
       onMessage: (listener) => {
@@ -57,9 +65,14 @@ describe('a storm', () => {
     });
 
     for (let press = 0; press < 40; press++) {
-      const { seats } = store.getSnapshot();
+      const { seats, isBooking } = store.getSnapshot();
       const held = seats[Math.floor(random() * seats.length)];
-      if (random() < 0.4 && held !== undefined) {
+      if (isBooking) {
+        // Impatient people press the button again.
+        store.book('Asha');
+      } else if (random() < 0.15 && seats.length > 0) {
+        store.book('Asha');
+      } else if (random() < 0.4 && held !== undefined) {
         letGo.add(held);
         store.release(held);
       } else {
@@ -83,7 +96,12 @@ describe('a storm', () => {
     })({ type: 'sync' });
     if (truth?.type !== 'snapshot') throw new Error('Expected a snapshot');
 
-    const { seats, taken, requests } = store.getSnapshot();
+    const { seats, taken, requests, tickets } = store.getSnapshot();
+    // The person has every ticket they were sold, once, and no imaginary ones.
+    expect(new Map(tickets.map((ticket) => [ticket.id, ticket.seats]))).toEqual(sold);
+    expect(tickets).toHaveLength(sold.size);
+    const booked = tickets.flatMap((ticket) => ticket.seats);
+    expect(new Set(booked).size).toBe(booked.length);
     expect([...cameBack]).toEqual([]);
     expect(requests.filter(({ status }) => status === 'waiting')).toEqual([]);
     expect(seats.filter((seat) => taken.has(seat))).toEqual([]);

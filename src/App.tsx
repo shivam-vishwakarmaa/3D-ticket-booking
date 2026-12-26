@@ -4,6 +4,7 @@ import { CALM } from './booking/chaos';
 import { MAX_HELD_SEATS } from './booking/holdStore';
 import { useBooking, useChaos } from './booking/useBooking';
 import { ChaosPanel } from './components/ChaosPanel';
+import { Checkout } from './components/Checkout';
 import { Comparison } from './components/Comparison';
 import { HeldSeats } from './components/HeldSeats';
 import type { SeatStatus } from './components/HoldButton';
@@ -26,11 +27,22 @@ export function App() {
   const [highlighted, setHighlighted] = useState<PriceCategoryId | null>(null);
   const [isChaosOpen, setIsChaosOpen] = useState(false);
   const finder = useRef<HTMLDialogElement>(null);
+  const checkout = useRef<HTMLDialogElement>(null);
+  /** The booking shown in the checkout, or null for a new one. */
+  const [shownBooking, setShownBooking] = useState<number | null>(null);
   const booking = useBooking();
   const isCalm = shallowEqual(useChaos(), CALM);
 
   const pick = (seat: number) => setView((current) => pickSeat(current, seat));
   const back = () => setView(goBack);
+  const openCheckout = (requestId: number | null) => {
+    setShownBooking(requestId);
+    checkout.current?.showModal();
+  };
+  const yourSeats = useMemo(
+    () => [...booking.seats, ...booking.tickets.flatMap(({ seats }) => seats)],
+    [booking.seats, booking.tickets],
+  );
   const isInArena = view.type === 'arena' || view.type === 'choosing';
 
   useEffect(() => {
@@ -62,7 +74,7 @@ export function App() {
               venue={venue}
               layout={layout}
               view={view}
-              heldSeats={booking.seats}
+              yourSeats={yourSeats}
               takenSeats={booking.taken}
               // Faded seats would spoil the view from a seat.
               highlighted={isInArena ? highlighted : null}
@@ -125,6 +137,13 @@ export function App() {
           prices={venue.prices}
           onViewSeat={pick}
         />
+        <Checkout
+          dialog={checkout}
+          venue={venue}
+          layout={layout}
+          requestId={shownBooking}
+          onBook={setShownBooking}
+        />
         {isChaosOpen && <ChaosPanel layout={layout} />}
 
         <div className="dock">
@@ -136,7 +155,14 @@ export function App() {
               onHighlight={setHighlighted}
             />
           )}
-          <HeldSeats layout={layout} prices={venue.prices} onViewSeat={pick} />
+          <HeldSeats
+            layout={layout}
+            prices={venue.prices}
+            onViewSeat={pick}
+            // While a booking is being confirmed, go back to that one.
+            onCheckout={() => openCheckout(booking.isBooking ? shownBooking : null)}
+            onShowTicket={openCheckout}
+          />
         </div>
       </main>
     </div>
@@ -147,7 +173,10 @@ function shallowEqual<T extends object>(a: T, b: T): boolean {
   return (Object.keys(a) as (keyof T)[]).every((key) => a[key] === b[key]);
 }
 
-function seatStatus({ isConnected, taken, seats }: BookingState, seat: number): SeatStatus {
+function seatStatus(state: BookingState, seat: number): SeatStatus {
+  const { isConnected, taken, seats, isBooking, tickets } = state;
+  if (tickets.some((ticket) => ticket.seats.includes(seat))) return 'booked';
+  if (isBooking) return 'booking';
   // Checked first, so a seat stays yours on screen until the server says no.
   if (seats.includes(seat)) return 'held';
   if (!isConnected) return 'connecting';

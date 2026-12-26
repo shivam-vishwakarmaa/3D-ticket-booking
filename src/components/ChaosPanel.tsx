@@ -64,9 +64,7 @@ export function ChaosPanel({ layout }: { layout: SeatLayout }) {
         <ol className="requests">
           {newestFirst.map((request) => (
             <li key={request.id}>
-              <span>
-                {request.type === 'hold' ? 'Hold' : 'Release'} {seatName(layout, request.seat)}
-              </span>
+              <span>{describeRequest(request, layout)}</span>
               <span className={`request-status request-${request.status}`}>
                 {describeProgress(request)}
               </span>
@@ -80,6 +78,13 @@ export function ChaosPanel({ layout }: { layout: SeatLayout }) {
       </button>
     </section>
   );
+}
+
+function describeRequest(request: SeatRequest, layout: SeatLayout): string {
+  if (request.type === 'book') {
+    return request.seats.length === 1 ? 'Book 1 seat' : `Book ${request.seats.length} seats`;
+  }
+  return `${request.type === 'hold' ? 'Hold' : 'Release'} ${seatName(layout, request.seat)}`;
 }
 
 function describeProgress({ status, attempts }: SeatRequest): string {

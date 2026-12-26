@@ -7,7 +7,7 @@ import type { View } from '../view';
 import { CameraRig } from './CameraRig';
 import { STAGE } from './dimensions';
 import { Ground } from './Ground';
-import { HeldSeatMarkers } from './HeldSeatMarkers';
+import { SeatMarkers } from './SeatMarkers';
 import { Seats } from './Seats';
 import { SplitView } from './SplitView';
 import { Stage } from './Stage';
@@ -29,7 +29,7 @@ interface VenueSceneProps {
   venue: VenueConfig;
   layout: SeatLayout;
   view: View;
-  heldSeats: readonly number[];
+  yourSeats: readonly number[];
   takenSeats: ReadonlySet<number>;
   highlighted: PriceCategoryId | null;
   onPickSeat: (seat: number) => void;
@@ -39,7 +39,7 @@ export default function VenueScene({
   venue,
   layout,
   view,
-  heldSeats,
+  yourSeats,
   takenSeats,
   highlighted,
   onPickSeat,
@@ -96,14 +96,14 @@ export default function VenueScene({
         <Seats
           layout={layout}
           selectedSeat={selectedSeat}
-          heldSeats={heldSeats}
+          yourSeats={yourSeats}
           takenSeats={takenSeats}
           highlighted={highlighted}
         />
       </group>
       {/* Hidden from a seat, where they would block the view. */}
-      {view.type === 'arena' && <HeldSeatMarkers layout={layout} seats={heldSeats} />}
-      {view.type === 'choosing' && <HeldSeatMarkers layout={layout} seats={[view.first]} />}
+      {view.type === 'arena' && <SeatMarkers layout={layout} seats={yourSeats} />}
+      {view.type === 'choosing' && <SeatMarkers layout={layout} seats={[view.first]} />}
 
       <CameraRig
         layout={layout}

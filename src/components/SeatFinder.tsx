@@ -27,7 +27,7 @@ interface SeatFinderProps {
  * on the page while closed, so the results are still there after a look around.
  */
 export function SeatFinder({ dialog, layout, prices, onViewSeat }: SeatFinderProps) {
-  const { isConnected, taken, seats: heldSeats } = useBooking();
+  const { isConnected, taken, seats: heldSeats, isBooking } = useBooking();
   const [partySize, setPartySize] = useState(2);
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   /** Null before the first search. */
@@ -61,7 +61,7 @@ export function SeatFinder({ dialog, layout, prices, onViewSeat }: SeatFinderPro
   };
 
   return (
-    <dialog ref={dialog} className="panel finder" aria-labelledby="finder-title">
+    <dialog ref={dialog} className="panel dialog finder" aria-labelledby="finder-title">
       <h2 id="finder-title">Find the best seats</h2>
       <form onSubmit={search}>
         <label>
@@ -132,7 +132,7 @@ export function SeatFinder({ dialog, layout, prices, onViewSeat }: SeatFinderPro
                   <button
                     type="button"
                     className="button"
-                    disabled={isSold || areHeld || isTooMany}
+                    disabled={isSold || areHeld || isTooMany || isBooking}
                     onClick={() => holdAll(seats)}
                   >
                     {areHeld ? 'Held' : seats.length === 1 ? 'Hold' : `Hold all ${seats.length}`}

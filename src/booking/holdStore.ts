@@ -71,6 +71,12 @@ export function createHoldStore() {
       return true;
     },
 
+    /** Lets go of everything at once, because the seats have been booked. */
+    clear() {
+      clearTimeout(timer);
+      set({ seats: [], expiresAt: null, timedOut: false });
+    },
+
     release(seat: number) {
       releaseIfExpired();
       const state = getSnapshot();

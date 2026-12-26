@@ -6,6 +6,7 @@ const degrees = (value: number) => (value * Math.PI) / 180;
 export const crescentArena: VenueConfig = {
   id: 'crescent-arena',
   name: 'Crescent Arena',
+  artist: 'The Glasshouse Tigers',
   prices: {
     front: 12_000,
     premium: 8_000,

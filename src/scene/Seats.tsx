@@ -16,7 +16,8 @@ export const YOUR_SEAT_COLOR = new Color('#2ff5d0');
 interface SeatsProps {
   layout: SeatLayout;
   selectedSeat: number | null;
-  heldSeats: readonly number[];
+  /** Held or already booked by this person. */
+  yourSeats: readonly number[];
   takenSeats: ReadonlySet<number>;
   /** When set, seats in every other category fade into the background. */
   highlighted: PriceCategoryId | null;
@@ -29,7 +30,7 @@ interface SeatsProps {
 export function Seats({
   layout,
   selectedSeat,
-  heldSeats,
+  yourSeats,
   takenSeats,
   highlighted,
 }: SeatsProps) {
@@ -68,12 +69,12 @@ export function Seats({
       }
     }
     for (const seat of takenSeats) seats.setColorAt(seat, TAKEN_COLOR);
-    for (const seat of heldSeats) seats.setColorAt(seat, YOUR_SEAT_COLOR);
+    for (const seat of yourSeats) seats.setColorAt(seat, YOUR_SEAT_COLOR);
     if (selectedSeat !== null) seats.setColorAt(selectedSeat, YOUR_SEAT_COLOR);
 
     if (seats.instanceColor) seats.instanceColor.needsUpdate = true;
     invalidate();
-  }, [layout, selectedSeat, heldSeats, takenSeats, highlighted, invalidate]);
+  }, [layout, selectedSeat, yourSeats, takenSeats, highlighted, invalidate]);
 
   return (
     // The key makes a new mesh if the number of seats changes, as it cannot grow.

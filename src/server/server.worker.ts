@@ -11,7 +11,10 @@ interface Port {
   onmessage: ((event: MessageEvent<ClientMessage>) => void) | null;
 }
 
-const server = createSeatServer({ rows: createSeatLayout(crescentArena).rows });
+const server = createSeatServer({
+  rows: createSeatLayout(crescentArena).rows,
+  prices: crescentArena.prices,
+});
 server.openDoors();
 
 function serve(port: Port) {

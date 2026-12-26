@@ -4,13 +4,13 @@ import { YOUR_SEAT_COLOR } from './Seats';
 
 const MARKER_HEIGHT = 4.5;
 
-interface HeldSeatMarkersProps {
+interface SeatMarkersProps {
   layout: SeatLayout;
   seats: readonly number[];
 }
 
-/** Pointers above the held seats, since one seat is hard to spot from far away. */
-export function HeldSeatMarkers({ layout, seats }: HeldSeatMarkersProps) {
+/** Pointers above certain seats, since one seat is hard to spot from far away. */
+export function SeatMarkers({ layout, seats }: SeatMarkersProps) {
   return seats.map((seat) => {
     const { x, y, z } = seatPosition(layout, seat);
     return (

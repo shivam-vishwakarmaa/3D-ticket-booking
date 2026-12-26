@@ -10,14 +10,24 @@ interface HeldSeatsProps {
   layout: SeatLayout;
   prices: VenueConfig['prices'];
   onViewSeat: (seat: number) => void;
+  onCheckout: () => void;
+  onShowTicket: (requestId: number) => void;
 }
 
-/** The seats being held, their total price and the time left to book them. */
-export function HeldSeats({ layout, prices, onViewSeat }: HeldSeatsProps) {
-  const { seats, expiresAt, notice, requests } = useBooking();
+/** The seats being held, the time left to book them, and tickets already bought. */
+export function HeldSeats({
+  layout,
+  prices,
+  onViewSeat,
+  onCheckout,
+  onShowTicket,
+}: HeldSeatsProps) {
+  const { seats, expiresAt, notice, requests, isBooking, tickets } = useBooking();
   const { isOffline } = useChaos();
   const unconfirmed = new Set(
-    requests.filter(({ status }) => status === 'waiting').map(({ seat }) => seat),
+    requests.flatMap((request) =>
+      request.status === 'waiting' && request.type !== 'book' ? [request.seat] : [],
+    ),
   );
   // Phones start with the list closed, to leave room for the arena.
   const [startsOpen] = useState(() => window.matchMedia('(min-width: 48rem)').matches);
@@ -49,46 +59,75 @@ export function HeldSeats({ layout, prices, onViewSeat }: HeldSeatsProps) {
       </div>
 
       {expiresAt !== null && (
-        <details className="panel held-seats" open={startsOpen}>
-          <summary>
-            <span>
-              {seats.length === 1 ? '1 seat' : `${seats.length} seats`}, {formatPrice(total)}
-            </span>
-            <Countdown expiresAt={expiresAt} onTimeUp={booking.checkExpiry} />
-          </summary>
-          <ul>
-            {held.map(({ seat, name, price }) => (
-              <li key={seat} className={unconfirmed.has(seat) ? 'unconfirmed' : undefined}>
-                <button
-                  type="button"
-                  className="text-button held-seat-name"
-                  aria-label={`View from section ${name}${
-                    unconfirmed.has(seat) ? ', not confirmed yet' : ''
-                  }`}
-                  onClick={() => onViewSeat(seat)}
-                >
-                  {name}
-                </button>
-                <span className="price">{formatPrice(price)}</span>
-                <button
-                  type="button"
-                  className="text-button"
-                  aria-label={`Remove section ${name}`}
-                  onClick={() => booking.release(seat)}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </details>
+        <div className="panel held-seats">
+          <details open={startsOpen}>
+            <summary>
+              <span>
+                {seats.length === 1 ? '1 seat' : `${seats.length} seats`}, {formatPrice(total)}
+              </span>
+              <Countdown expiresAt={expiresAt} onTimeUp={booking.checkExpiry} />
+            </summary>
+            <ul>
+              {held.map(({ seat, name, price }) => (
+                <li key={seat} className={unconfirmed.has(seat) ? 'unconfirmed' : undefined}>
+                  <button
+                    type="button"
+                    className="text-button held-seat-name"
+                    aria-label={`View from section ${name}${
+                      unconfirmed.has(seat) ? ', not confirmed yet' : ''
+                    }`}
+                    onClick={() => onViewSeat(seat)}
+                  >
+                    {name}
+                  </button>
+                  <span className="price">{formatPrice(price)}</span>
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={isBooking}
+                    aria-label={`Remove section ${name}`}
+                    onClick={() => booking.release(seat)}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+          {/* Outside the list, so it is still there when the list is closed. */}
+          <button type="button" className="button checkout-button" onClick={onCheckout}>
+            {isBooking ? 'Confirming…' : 'Book now'}
+          </button>
+        </div>
+      )}
+
+      {tickets.length > 0 && (
+        <ul className="panel tickets" aria-label="Your tickets">
+          {tickets.map(({ id, requestId, seats: booked }) => (
+            <li key={id}>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => onShowTicket(requestId)}
+              >
+                Ticket {id}
+              </button>
+              <span>{booked.length === 1 ? '1 seat' : `${booked.length} seats`}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </>
   );
 }
 
 function explain(notice: Notice, layout: SeatLayout): string {
-  return notice.type === 'expired'
-    ? 'Time ran out, so your seats were released.'
-    : `Someone else got ${seatName(layout, notice.seat)} just before you.`;
+  switch (notice.type) {
+    case 'expired':
+      return 'Time ran out, so your seats were released.';
+    case 'lost':
+      return `Someone else got ${seatName(layout, notice.seat)} just before you.`;
+    case 'not-booked':
+      return 'Your seats changed, so nothing was booked.';
+  }
 }

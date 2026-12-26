@@ -6,6 +6,8 @@ import { HoldButton, type SeatStatus } from './HoldButton';
 
 const EXPLANATIONS: Partial<Record<SeatStatus, string>> = {
   connecting: 'Checking which seats are free…',
+  booking: 'Your booking is being confirmed.',
+  booked: 'You have a ticket for this seat.',
   taken: 'Someone else has this seat, but you can still look around.',
   'limit-reached': `You are holding ${MAX_HELD_SEATS} seats, which is the most allowed.`,
 };

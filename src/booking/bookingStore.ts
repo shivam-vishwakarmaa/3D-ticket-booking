@@ -1,23 +1,39 @@
-import type { Changes, ConfirmedHolds, ServerMessage } from '../server/protocol';
+import type { Changes, ClientMessage, ConfirmedHolds, ServerMessage, Ticket } from '../server/protocol';
 import { createStore } from '../store';
 import type { Connection } from './connection';
 import { HOLD_MS, MAX_HELD_SEATS } from './holdStore';
 
 const FIRST_RETRY_MS = 1_000;
-const LONGEST_RETRY_MS = 4_000;
+const LONGEST_RETRY_MS = 2_000;
 /** Messages often arrive slightly out of order, so give a late one a chance. */
 const GAP_PATIENCE_MS = 600;
+/**
+ * A lost change is noticed when the next one arrives. If it was the last one,
+ * nothing arrives, so check in after this long without news.
+ */
+const LONGEST_SILENCE_MS = 10_000;
 const FINISHED_REQUESTS_KEPT = 5;
 
-export type Notice = { type: 'expired' } | { type: 'lost'; seat: number };
+export type Notice =
+  | { type: 'expired' }
+  | { type: 'lost'; seat: number }
+  /** The held seats had changed, so none of them were booked. */
+  | { type: 'not-booked' };
 
-export interface SeatRequest {
+type Action =
+  | { type: 'hold' | 'release'; seat: number }
+  | { type: 'book'; seats: readonly number[]; name: string; deadline: number };
+
+export type SeatRequest = Action & {
   id: number;
-  type: 'hold' | 'release';
-  seat: number;
   /** How many times it has been sent. */
   attempts: number;
   status: 'waiting' | 'confirmed' | 'refused' | 'timed-out';
+};
+
+/** A ticket, and the request that bought it. */
+export interface BoughtTicket extends Ticket {
+  requestId: number;
 }
 
 export interface BookingState {
@@ -30,11 +46,15 @@ export interface BookingState {
   notice: Notice | null;
   /** Every waiting request and the last few finished ones, oldest first. */
   requests: readonly SeatRequest[];
+  /** True from asking to book until the server answers. */
+  isBooking: boolean;
+  tickets: readonly BoughtTicket[];
 }
 
 /**
- * This tab's view of the booking. A change appears at once, before the server
- * has agreed to it.
+ * This tab's view of the booking. Holding or releasing a seat shows at once,
+ * before the server has agreed to it. Booking does not, because telling someone
+ * they have a ticket and then taking it back would be far worse than waiting.
  *
  * What the server has confirmed is kept apart from the requests still waiting
  * for a reply, and the screen shows the first with the second applied on top.
@@ -42,7 +62,8 @@ export interface BookingState {
  *
  * Messages can be lost or arrive in any order:
  * - Requests are sent one at a time, and repeated until the server replies.
- * - Changes are applied in order. If one stays missing, ask for a snapshot.
+ * - Changes are applied in order. If one stays missing, or everything goes
+ *   quiet, ask for a snapshot.
  */
 export function createBookingStore(connection: Connection) {
   const { getSnapshot, subscribe, set } = createStore<BookingState>({
@@ -52,6 +73,8 @@ export function createBookingStore(connection: Connection) {
     expiresAt: null,
     notice: null,
     requests: [],
+    isBooking: false,
+    tickets: [],
   });
 
   let confirmed: ConfirmedHolds = { seats: [], expiresAt: null, revision: -1 };
@@ -65,16 +88,24 @@ export function createBookingStore(connection: Connection) {
 
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
 
   const waiting = () => requests.filter(({ status }) => status === 'waiting');
 
-  const update = (changes: Partial<Pick<BookingState, 'isConnected' | 'taken' | 'notice'>>) => {
+  const isBooking = () => waiting().some(({ type }) => type === 'book');
+
+  const update = (
+    changes: Partial<Pick<BookingState, 'isConnected' | 'taken' | 'notice' | 'tickets'>>,
+  ) => {
     const seats = waiting().reduce(applyRequest, confirmed.seats);
     const expiresAt = seats.length === 0 ? null : (confirmed.expiresAt ?? guessedDeadline);
-    set({ ...getSnapshot(), ...changes, seats, expiresAt, requests });
+    set({ ...getSnapshot(), ...changes, seats, expiresAt, requests, isBooking: isBooking() });
   };
 
-  const changeRequest = (id: number, changes: Partial<SeatRequest>) => {
+  const changeRequest = (
+    id: number,
+    changes: Partial<Pick<SeatRequest, 'attempts' | 'status'>>,
+  ) => {
     const next = requests.map((request) =>
       request.id === id ? { ...request, ...changes } : request,
     );
@@ -92,10 +123,9 @@ export function createBookingStore(connection: Connection) {
     const [oldest] = waiting();
     if (!oldest) return;
 
-    const { id, type, seat } = oldest;
     const attempts = oldest.attempts + 1;
-    changeRequest(id, { attempts });
-    connection.send({ type, seat, requestId: id });
+    changeRequest(oldest.id, { attempts });
+    connection.send(toMessage(oldest));
     // Wait longer each time, so a struggling server is not flooded.
     const wait = Math.min(FIRST_RETRY_MS * 2 ** (attempts - 1), LONGEST_RETRY_MS);
     retryTimer = setTimeout(() => {
@@ -104,10 +134,12 @@ export function createBookingStore(connection: Connection) {
     }, wait);
   };
 
-  const addRequest = (type: SeatRequest['type'], seat: number) => {
+  const addRequest = (action: Action): number => {
     const isFirst = waiting().length === 0;
-    requests = [...requests, { id: nextId++, type, seat, attempts: 0, status: 'waiting' }];
+    const id = nextId++;
+    requests = [...requests, { ...action, id, attempts: 0, status: 'waiting' }];
     if (isFirst) sendOldest();
+    return id;
   };
 
   /** Asks for a snapshot until one arrives. */
@@ -126,7 +158,9 @@ export function createBookingStore(connection: Connection) {
   const confirm = (yours: ConfirmedHolds): { notice?: Notice } => {
     if (yours.revision <= confirmed.revision) return {};
     const { expiresAt } = confirmed;
-    const ranOut = expiresAt !== null && Date.now() >= expiresAt && yours.seats.length === 0;
+    const isLate = expiresAt !== null && Date.now() >= expiresAt;
+    // During a booking, the seats may be gone because they were just bought.
+    const ranOut = isLate && yours.seats.length === 0 && !isBooking();
     confirmed = yours;
     return ranOut ? { notice: { type: 'expired' } } : {};
   };
@@ -143,8 +177,23 @@ export function createBookingStore(connection: Connection) {
     return taken;
   };
 
+  const finishBooking = (
+    { id, deadline }: Extract<SeatRequest, { type: 'book' }>,
+    ticket: Ticket | undefined,
+  ): Partial<Pick<BookingState, 'notice' | 'tickets'>> => {
+    if (ticket) {
+      const tickets = [...getSnapshot().tickets, { ...ticket, requestId: id }];
+      return { notice: null, tickets };
+    }
+    return { notice: { type: Date.now() >= deadline ? 'expired' : 'not-booked' } };
+  };
+
   const handleMessage = (message: ServerMessage) => {
     const news = confirm(message.yours);
+    if (message.type !== 'reply') {
+      clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(sync, LONGEST_SILENCE_MS);
+    }
 
     switch (message.type) {
       case 'snapshot': {
@@ -175,8 +224,10 @@ export function createBookingStore(connection: Connection) {
           changeRequest(answered.id, { status: message.ok ? 'confirmed' : 'refused' });
           sendOldest();
         }
-        const isLost = answered?.type === 'hold' && !message.ok;
-        update(isLost ? { notice: { type: 'lost', seat: answered.seat } } : news);
+        if (answered?.type === 'book') update(finishBooking(answered, message.ticket));
+        else if (answered?.type === 'hold' && !message.ok) {
+          update({ notice: { type: 'lost', seat: answered.seat } });
+        } else update(news);
         break;
       }
     }
@@ -191,28 +242,43 @@ export function createBookingStore(connection: Connection) {
 
     hold(seat: number) {
       const { isConnected, taken, seats } = getSnapshot();
-      if (!isConnected || taken.has(seat) || seats.includes(seat)) return;
+      if (!isConnected || isBooking() || taken.has(seat) || seats.includes(seat)) return;
       if (seats.length >= MAX_HELD_SEATS) return;
 
       // Only shown until the server replies with the real deadline.
       if (seats.length === 0) guessedDeadline = Date.now() + HOLD_MS;
-      addRequest('hold', seat);
+      addRequest({ type: 'hold', seat });
       update({ notice: null });
     },
 
     release(seat: number) {
-      if (!getSnapshot().seats.includes(seat)) return;
-      addRequest('release', seat);
+      if (isBooking() || !getSnapshot().seats.includes(seat)) return;
+      addRequest({ type: 'release', seat });
       update({});
+    },
+
+    /**
+     * Asks to buy every held seat, and returns the id of the request. A second
+     * press while the first is waiting does nothing.
+     */
+    book(name: string): number | null {
+      const { seats, expiresAt } = getSnapshot();
+      if (isBooking() || expiresAt === null) return null;
+      const id = addRequest({ type: 'book', seats, name, deadline: expiresAt });
+      update({ notice: null });
+      return id;
     },
 
     /**
      * Called when the countdown ends. The seats are gone whether or not the
      * server can be reached, so show that now and check with it afterwards.
+     *
+     * A booking on its way is the exception. It may have arrived in time with only
+     * the reply lost, so keep asking instead of guessing.
      */
     checkExpiry() {
       const { expiresAt } = getSnapshot();
-      if (expiresAt === null || Date.now() < expiresAt) return;
+      if (expiresAt === null || Date.now() < expiresAt || isBooking()) return;
 
       confirmed = { ...confirmed, seats: [], expiresAt: null };
       for (const { id } of waiting()) changeRequest(id, { status: 'timed-out' });
@@ -234,10 +300,19 @@ export function createBookingStore(connection: Connection) {
   };
 }
 
-function applyRequest(
-  seats: readonly number[],
-  { type, seat }: SeatRequest,
-): readonly number[] {
-  if (type === 'release') return seats.filter((held) => held !== seat);
-  return seats.includes(seat) ? seats : [...seats, seat];
+function applyRequest(seats: readonly number[], request: SeatRequest): readonly number[] {
+  switch (request.type) {
+    case 'hold':
+      return seats.includes(request.seat) ? seats : [...seats, request.seat];
+    case 'release':
+      return seats.filter((held) => held !== request.seat);
+    case 'book':
+      return seats;
+  }
+}
+
+function toMessage(request: SeatRequest): ClientMessage {
+  const { id: requestId, type } = request;
+  if (type === 'book') return { type, requestId, seats: request.seats, name: request.name };
+  return { type, requestId, seat: request.seat };
 }

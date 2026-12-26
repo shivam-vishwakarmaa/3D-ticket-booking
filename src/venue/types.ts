@@ -47,6 +47,7 @@ export interface FloorBlocksConfig {
 export interface VenueConfig {
   id: string;
   name: string;
+  artist: string;
   floor: Oval;
   floorBlocks: FloorBlocksConfig;
   stands: readonly StandConfig[];
