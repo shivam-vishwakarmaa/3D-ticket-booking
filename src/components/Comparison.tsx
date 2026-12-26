@@ -2,6 +2,7 @@ import { compareSeats, describeAngle } from '../venue/compareSeats';
 import { formatPrice } from '../venue/priceCategories';
 import { describeSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
+import { VIEW_PANEL_ID } from '../useFocus';
 import { HoldButton, type SeatStatus } from './HoldButton';
 
 interface ComparisonProps {
@@ -30,8 +31,14 @@ export function Comparison({
   const second = describe(seats[1]);
 
   return (
-    <div className="comparison">
-      <h1 className="visually-hidden">Comparing two seats</h1>
+    <section
+      id={VIEW_PANEL_ID}
+      className="comparison"
+      tabIndex={-1}
+      aria-labelledby="view-title"
+      aria-describedby="view-details"
+    >
+      <h1 id="view-title" className="visually-hidden">Comparing two seats</h1>
 
       {[first, second].map(({ seat, name, price, distanceToStage, sideAngle }) => {
         const status = statusOf(seat);
@@ -61,11 +68,11 @@ export function Comparison({
       })}
 
       <div className="panel comparison-summary">
-        <p role="status">{compareSeats(first, second)}</p>
+        <p id="view-details">{compareSeats(first, second)}</p>
         <button type="button" className="button button-quiet" onClick={onClose}>
           Close
         </button>
       </div>
-    </div>
+    </section>
   );
 }

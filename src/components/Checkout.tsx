@@ -13,10 +13,18 @@ interface CheckoutProps {
   /** The booking to show, or null to start a new one. */
   requestId: number | null;
   onBook: (requestId: number) => void;
+  onClose: () => void;
 }
 
 /** Books the held seats, and then shows the ticket. */
-export function Checkout({ dialog, venue, layout, requestId, onBook }: CheckoutProps) {
+export function Checkout({
+  dialog,
+  venue,
+  layout,
+  requestId,
+  onBook,
+  onClose,
+}: CheckoutProps) {
   const { seats: heldSeats, expiresAt, requests, tickets } = useBooking();
   const [name, setName] = useState('');
 
@@ -41,7 +49,12 @@ export function Checkout({ dialog, venue, layout, requestId, onBook }: CheckoutP
   const close = () => dialog.current?.close();
 
   return (
-    <dialog ref={dialog} className="panel dialog" aria-labelledby="checkout-title">
+    <dialog
+      ref={dialog}
+      className="panel dialog"
+      aria-labelledby="checkout-title"
+      onClose={onClose}
+    >
       {ticket ? (
         <TicketDetails ticket={ticket} venue={venue} layout={layout} />
       ) : (

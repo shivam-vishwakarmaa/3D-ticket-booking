@@ -1,8 +1,9 @@
-import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
+import { Euler, MathUtils, Quaternion, Spherical, Vector3 } from 'three';
 import { seatPosition } from '../venue/seatQueries';
 import type { SeatLayout } from '../venue/types';
 import { EYE_HEIGHT } from '../venue/viewScore';
 import { STAGE } from './dimensions';
+import type { SceneKey } from './useSceneKeys';
 
 /** Where the camera is, where it points and how wide it sees. */
 export interface Pose {
@@ -40,6 +41,36 @@ export function turnHead(turn: Gaze, dx: number, dy: number, radiansPerPixel: nu
     yaw: MathUtils.clamp(turn.yaw + dx * radiansPerPixel, -MAX_TURN, MAX_TURN),
     pitch: MathUtils.clamp(turn.pitch + dy * radiansPerPixel, MAX_LOOK_DOWN, MAX_LOOK_UP),
   };
+}
+
+/** How far one key press turns the view. */
+const KEY_TURN = MathUtils.degToRad(5);
+const KEY_ZOOM = 0.9;
+
+/** Turns the head after a key press. Looking right means a negative yaw. */
+export function turnHeadByKey(turn: Gaze, { right, up }: SceneKey): Gaze {
+  return turnHead(turn, -right, up, KEY_TURN);
+}
+
+/** How the camera may move around the arena. */
+export const ORBIT = {
+  minDistance: 25,
+  maxDistance: 280,
+  /** Stops just above the horizon, so the camera never goes underground. */
+  maxPolarAngle: Math.PI / 2 - 0.05,
+};
+
+/** Moves the camera around `centre` after a key press. */
+export function orbitByKey(position: Vector3, centre: Vector3, key: SceneKey) {
+  const offset = new Spherical().setFromVector3(position.clone().sub(centre));
+  offset.theta += key.right * KEY_TURN;
+  offset.phi = MathUtils.clamp(offset.phi - key.up * KEY_TURN, 0.01, ORBIT.maxPolarAngle);
+  offset.radius = MathUtils.clamp(
+    offset.radius * KEY_ZOOM ** key.closer,
+    ORBIT.minDistance,
+    ORBIT.maxDistance,
+  );
+  position.setFromSpherical(offset).add(centre);
 }
 
 /** Sitting in a seat and looking at the performer. */

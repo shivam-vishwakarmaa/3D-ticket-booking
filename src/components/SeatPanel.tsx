@@ -2,6 +2,7 @@ import { MAX_HELD_SEATS } from '../booking/holdStore';
 import { formatPrice, getPriceCategory } from '../venue/priceCategories';
 import { describeSeat } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
+import { VIEW_PANEL_ID } from '../useFocus';
 import { HoldButton, type SeatStatus } from './HoldButton';
 
 const EXPLANATIONS: Partial<Record<SeatStatus, string>> = {
@@ -33,16 +34,26 @@ export function SeatPanel({
   const { section, row, number, category, distanceToStage } = describeSeat(layout, seat);
 
   return (
-    <div className="panel intro intro-seated">
-      <div aria-live="polite">
-        <h1>
+    <section
+      id={VIEW_PANEL_ID}
+      className="panel intro intro-seated"
+      tabIndex={-1}
+      aria-labelledby="view-title"
+      aria-describedby="view-details"
+    >
+      <div>
+        <h1 id="view-title">
           Section {section}, Row {row}, Seat {number}
         </h1>
-        <p className="seat-price">
-          <strong>{formatPrice(prices[category])}</strong> {getPriceCategory(category).name} seat
-        </p>
-        <p>{Math.round(distanceToStage)} m from the stage. Drag to look around.</p>
-        {EXPLANATIONS[status] && <p>{EXPLANATIONS[status]}</p>}
+        <div id="view-details">
+          <p className="seat-price">
+            <strong>{formatPrice(prices[category])}</strong> {getPriceCategory(category).name}{' '}
+            seat
+          </p>
+          <p>{Math.round(distanceToStage)} m from the stage. Drag to look around.</p>
+          {/* The seat can be sold while someone is looking at it. */}
+          <p role="status">{EXPLANATIONS[status]}</p>
+        </div>
       </div>
       <div className="actions">
         <HoldButton seat={seat} status={status} />
@@ -53,6 +64,6 @@ export function SeatPanel({
           Back
         </button>
       </div>
-    </div>
+    </section>
   );
 }

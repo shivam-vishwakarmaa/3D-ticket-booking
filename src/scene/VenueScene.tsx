@@ -1,7 +1,7 @@
 import { Canvas, type ThreeEvent } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { PriceCategoryId } from '../venue/priceCategories';
-import { nearestSeat } from '../venue/seatQueries';
+import { nearestSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
 import type { View } from '../view';
 import { CameraRig } from './CameraRig';
@@ -72,8 +72,12 @@ export default function VenueScene({
           camera.position.sub(LOOK_AT).multiplyScalar(PORTRAIT_PULL_BACK).add(LOOK_AT);
         }
       }}
-      role="img"
-      aria-label={`3D view of ${venue.name}: ${layout.count} seats in curved stands around an oval floor, with the stage at the far end`}
+      // An application receives the arrow keys. A screen reader would otherwise
+      // use them to read the page.
+      role="application"
+      tabIndex={0}
+      aria-roledescription="3D view"
+      aria-label={`3D view of ${describeView(view, venue, layout)}. Arrow keys turn it, and plus and minus zoom.`}
     >
       <color attach="background" args={['#10131c']} />
       <fog attach="fog" args={['#10131c', 260, 560]} />
@@ -114,4 +118,15 @@ export default function VenueScene({
       {isComparing && <SplitView layout={layout} seats={view.seats} />}
     </Canvas>
   );
+}
+
+function describeView(view: View, venue: VenueConfig, layout: SeatLayout): string {
+  switch (view.type) {
+    case 'seat':
+      return `the stage from ${seatName(layout, view.seat)}`;
+    case 'comparison':
+      return `the stage from ${view.seats.map((seat) => seatName(layout, seat)).join(' and ')}`;
+    default:
+      return `${venue.name}, with curved stands around an oval floor and the stage at one end`;
+  }
 }

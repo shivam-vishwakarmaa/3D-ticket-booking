@@ -8,11 +8,15 @@ import {
   type Gaze,
   gazeRotation,
   hopPoint,
+  ORBIT,
+  orbitByKey,
   type Pose,
   seatedPose,
   turnHead,
+  turnHeadByKey,
 } from './cameraPoses';
 import { useDrag } from './useDrag';
+import { useSceneKeys } from './useSceneKeys';
 
 const FLIGHT_MS = 1800;
 
@@ -125,14 +129,26 @@ export function CameraRig({ layout, selectedSeat, lookAt, isPaused }: CameraRigP
     invalidate();
   });
 
-  useDrag((dx, dy) => {
+  const lookWith = (move: (turn: Gaze) => Gaze) => {
     if (!seated.current) return;
-    const { gaze, turn } = seated.current;
+    seated.current.turn = move(seated.current.turn);
+    camera.quaternion.copy(gazeRotation(seated.current.gaze, seated.current.turn));
+    invalidate();
+  };
+
+  useDrag((dx, dy) => {
     // Scaled so the point under the finger stays under the finger.
     const radiansPerPixel = MathUtils.degToRad(camera.fov) / canvasHeight;
-    seated.current.turn = turnHead(turn, dx, dy, radiansPerPixel);
-    camera.quaternion.copy(gazeRotation(gaze, seated.current.turn));
-    invalidate();
+    lookWith((turn) => turnHead(turn, dx, dy, radiansPerPixel));
+  });
+
+  useSceneKeys((key) => {
+    if (seated.current) lookWith((turn) => turnHeadByKey(turn, key));
+    else if (orbit.current?.enabled) {
+      orbitByKey(camera.position, lookAt, key);
+      orbit.current.update();
+      invalidate();
+    }
   });
 
   useEffect(() => {
@@ -140,15 +156,13 @@ export function CameraRig({ layout, selectedSeat, lookAt, isPaused }: CameraRigP
     // Orbiting starts again on arrival if the camera is still on its way.
     if (orbit.current) orbit.current.enabled = !isPaused && overview.current === null;
   }, [isPaused]);
+
   return (
     <OrbitControls
       ref={orbit}
       target={lookAt}
       enablePan={false}
-      minDistance={25}
-      maxDistance={280}
-      // Stop just above the horizon so the camera never goes underground.
-      maxPolarAngle={Math.PI / 2 - 0.05}
+      {...ORBIT}
     />
   );
 }

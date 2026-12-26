@@ -9,8 +9,10 @@ import { Comparison } from './components/Comparison';
 import { HeldSeats } from './components/HeldSeats';
 import type { SeatStatus } from './components/HoldButton';
 import { PriceGuide } from './components/PriceGuide';
+import { SeatBrowser } from './components/SeatBrowser';
 import { SeatFinder } from './components/SeatFinder';
 import { SeatPanel } from './components/SeatPanel';
+import { useFocus, VIEW_PANEL_ID } from './useFocus';
 import type { PriceCategoryId } from './venue/priceCategories';
 import { createSeatLayout } from './venue/seatLayout';
 import { seatName } from './venue/seatQueries';
@@ -30,10 +32,17 @@ export function App() {
   const checkout = useRef<HTMLDialogElement>(null);
   /** The booking shown in the checkout, or null for a new one. */
   const [shownBooking, setShownBooking] = useState<number | null>(null);
+  const [isBrowsing, setIsBrowsing] = useState(false);
+  const [lastSeat, setLastSeat] = useState<number | null>(null);
   const booking = useBooking();
   const isCalm = shallowEqual(useChaos(), CALM);
 
-  const pick = (seat: number) => setView((current) => pickSeat(current, seat));
+  const rescueFocus = useFocus(view);
+
+  const pick = (seat: number) => {
+    setLastSeat(seat);
+    setView((current) => pickSeat(current, seat));
+  };
   const back = () => setView(goBack);
   const openCheckout = (requestId: number | null) => {
     setShownBooking(requestId);
@@ -47,7 +56,9 @@ export function App() {
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setView(goBack);
+      // An open dialog uses this key to close itself.
+      const isInDialog = document.querySelector('dialog[open]') !== null;
+      if (event.key === 'Escape' && !isInDialog) setView(goBack);
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
@@ -81,33 +92,64 @@ export function App() {
               onPickSeat={pick}
             />
           </Suspense>
+          {/* Shown while the scene has the focus. Its label says the same. */}
+          <p className="key-hint" aria-hidden="true">
+            Arrow keys turn the view. Plus and minus zoom.
+          </p>
         </div>
 
         {view.type === 'arena' && (
-          <div className="intro">
+          <section
+            id={VIEW_PANEL_ID}
+            className="intro"
+            tabIndex={-1}
+            aria-labelledby="view-title"
+          >
             <div>
-              <h1>See the view before you book the seat.</h1>
+              <h1 id="view-title">See the view before you book the seat.</h1>
               <p>Click any seat to sit in it. Drag to turn the arena, scroll or pinch to zoom.</p>
             </div>
-            <button
-              type="button"
-              className="button"
-              onClick={() => finder.current?.showModal()}
-            >
-              Find the best seats
-            </button>
-          </div>
+            <div className="actions">
+              <button
+                type="button"
+                className="button"
+                onClick={() => finder.current?.showModal()}
+              >
+                Find the best seats
+              </button>
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={() => setIsBrowsing(true)}
+              >
+                Browse by section
+              </button>
+            </div>
+          </section>
         )}
         {view.type === 'choosing' && (
-          <div className="intro">
-            <div role="status">
-              <h1>Choose a second seat</h1>
-              <p>Click any seat to compare it with {seatName(layout, view.first)}.</p>
+          <section
+            id={VIEW_PANEL_ID}
+            className="intro"
+            tabIndex={-1}
+            aria-labelledby="view-title"
+            aria-describedby="view-details"
+          >
+            <div>
+              <h1 id="view-title">Choose a second seat</h1>
+              <p id="view-details">
+                Click any seat to compare it with {seatName(layout, view.first)}.
+              </p>
             </div>
-            <button type="button" className="button button-quiet" onClick={back}>
-              Cancel
-            </button>
-          </div>
+            <div className="actions">
+              <button type="button" className="button" onClick={() => setIsBrowsing(true)}>
+                Browse by section
+              </button>
+              <button type="button" className="button button-quiet" onClick={back}>
+                Cancel
+              </button>
+            </div>
+          </section>
         )}
         {view.type === 'seat' && (
           <SeatPanel
@@ -143,7 +185,18 @@ export function App() {
           layout={layout}
           requestId={shownBooking}
           onBook={setShownBooking}
+          onClose={rescueFocus}
         />
+        {isBrowsing && (
+          <SeatBrowser
+            venue={venue}
+            layout={layout}
+            yourSeats={yourSeats}
+            startSeat={lastSeat}
+            onPick={pick}
+            onClose={() => setIsBrowsing(false)}
+          />
+        )}
         {isChaosOpen && <ChaosPanel layout={layout} />}
 
         <div className="dock">

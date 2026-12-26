@@ -2,8 +2,16 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { MathUtils, PerspectiveCamera } from 'three';
 import type { SeatLayout } from '../venue/types';
-import { type Gaze, gazeRotation, SEATED_FOV, seatedPose, turnHead } from './cameraPoses';
+import {
+  type Gaze,
+  gazeRotation,
+  SEATED_FOV,
+  seatedPose,
+  turnHead,
+  turnHeadByKey,
+} from './cameraPoses';
 import { useDrag } from './useDrag';
+import { useSceneKeys } from './useSceneKeys';
 
 /** Must match the width in global.css where the layout changes. */
 const STACKED = '(max-width: 48rem)';
@@ -50,6 +58,11 @@ export function SplitView({ layout, seats }: SplitViewProps) {
   useDrag((dx, dy) => {
     const viewHeight = isStacked() ? canvasHeight / 2 : canvasHeight;
     turn.current = turnHead(turn.current, dx, dy, MathUtils.degToRad(SEATED_FOV) / viewHeight);
+    invalidate();
+  });
+
+  useSceneKeys((key) => {
+    turn.current = turnHeadByKey(turn.current, key);
     invalidate();
   });
 
