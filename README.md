@@ -24,4 +24,4 @@ npm run dev
 
 ## Built with
 
-React, TypeScript and Vite.
+React, TypeScript, Vite and Three.js (through React Three Fiber).
