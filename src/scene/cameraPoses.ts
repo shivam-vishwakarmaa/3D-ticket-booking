@@ -1,4 +1,4 @@
-import { Euler, Quaternion, Vector3 } from 'three';
+import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { seatPosition } from '../venue/seatQueries';
 import type { SeatLayout } from '../venue/types';
 import { STAGE } from './dimensions';
@@ -18,14 +18,29 @@ export interface Gaze {
 
 /** Eye level of a seated adult. */
 const EYE_HEIGHT = 1.2;
-const SEATED_FOV = 60;
+export const SEATED_FOV = 60;
+const MAX_TURN = MathUtils.degToRad(110);
+const MAX_LOOK_DOWN = MathUtils.degToRad(-55);
+const MAX_LOOK_UP = MathUtils.degToRad(70);
 const PERFORMER = new Vector3(0, STAGE.height + 2.5, STAGE.z);
 
 const UP = new Vector3(0, 1, 0);
 
-export function gazeRotation({ yaw, pitch }: Gaze): Quaternion {
+const STRAIGHT_AHEAD: Gaze = { yaw: 0, pitch: 0 };
+
+/** `turn` is how far the head has moved away from `gaze`. */
+export function gazeRotation(gaze: Gaze, turn: Gaze = STRAIGHT_AHEAD): Quaternion {
   // Turn first and then tilt, as a neck does, so the horizon stays level.
-  return new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ'));
+  const euler = new Euler(gaze.pitch + turn.pitch, gaze.yaw + turn.yaw, 0, 'YXZ');
+  return new Quaternion().setFromEuler(euler);
+}
+
+/** Turns the head after a drag, but no further than a neck can. */
+export function turnHead(turn: Gaze, dx: number, dy: number, radiansPerPixel: number): Gaze {
+  return {
+    yaw: MathUtils.clamp(turn.yaw + dx * radiansPerPixel, -MAX_TURN, MAX_TURN),
+    pitch: MathUtils.clamp(turn.pitch + dy * radiansPerPixel, MAX_LOOK_DOWN, MAX_LOOK_UP),
+  };
 }
 
 /** Sitting in a seat and looking at the performer. */

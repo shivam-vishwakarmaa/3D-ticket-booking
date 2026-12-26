@@ -10,12 +10,11 @@ import {
   hopPoint,
   type Pose,
   seatedPose,
+  turnHead,
 } from './cameraPoses';
+import { useDrag } from './useDrag';
 
 const FLIGHT_MS = 1800;
-const MAX_TURN = MathUtils.degToRad(110);
-const MAX_LOOK_DOWN = MathUtils.degToRad(-60);
-const MAX_LOOK_UP = MathUtils.degToRad(70);
 
 interface Flight {
   path: QuadraticBezierCurve3;
@@ -30,15 +29,17 @@ interface CameraRigProps {
   layout: SeatLayout;
   selectedSeat: number | null;
   lookAt: Vector3;
+  /** True while something else is on screen, so drags should not orbit. */
+  isPaused: boolean;
 }
 
 /**
  * Owns the camera. It is always in one of three modes: orbiting the arena,
  * flying, or seated. Only one of them moves the camera at a time.
  */
-export function CameraRig({ layout, selectedSeat, lookAt }: CameraRigProps) {
+export function CameraRig({ layout, selectedSeat, lookAt, isPaused }: CameraRigProps) {
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
-  const canvas = useThree((state) => state.gl.domElement);
+  const canvasHeight = useThree((state) => state.size.height);
   const invalidate = useThree((state) => state.invalidate);
 
   const orbit = useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -47,7 +48,8 @@ export function CameraRig({ layout, selectedSeat, lookAt }: CameraRigProps) {
   const overview = useRef<Pose | null>(null);
   const previousSeat = useRef<number | null>(null);
   /** Where a seated person is looking. Null unless seated. */
-  const gaze = useRef<{ centre: Gaze; now: Gaze } | null>(null);
+  const seated = useRef<{ gaze: Gaze; turn: Gaze } | null>(null);
+  const isPausedNow = useRef(isPaused);
 
   useEffect(() => {
     const lastSeat = previousSeat.current;
@@ -59,7 +61,7 @@ export function CameraRig({ layout, selectedSeat, lookAt }: CameraRigProps) {
       rotation: camera.quaternion.clone(),
       fov: camera.fov,
     };
-    gaze.current = null;
+    seated.current = null;
     if (orbit.current?.enabled) {
       // A drag leaves some spin behind, which would carry on after returning
       // from the seat. Updating without damping uses it all up in one go, and
@@ -85,18 +87,18 @@ export function CameraRig({ layout, selectedSeat, lookAt }: CameraRigProps) {
 
     if (selectedSeat !== null) {
       overview.current ??= from;
-      const { pose, gaze: centre } = seatedPose(layout, selectedSeat);
+      const { pose, gaze } = seatedPose(layout, selectedSeat);
       const bend =
         lastSeat === null
           ? approachPoint(layout, selectedSeat)
           : hopPoint(from.position, pose.position);
       fly(pose, bend, () => {
-        gaze.current = { centre, now: { ...centre } };
+        seated.current = { gaze, turn: { yaw: 0, pitch: 0 } };
       });
     } else if (lastSeat !== null && overview.current) {
       fly(overview.current, approachPoint(layout, lastSeat), () => {
         overview.current = null;
-        if (orbit.current) orbit.current.enabled = true;
+        if (orbit.current) orbit.current.enabled = !isPausedNow.current;
       });
     }
   }, [selectedSeat, layout, camera, invalidate]);
@@ -123,51 +125,21 @@ export function CameraRig({ layout, selectedSeat, lookAt }: CameraRigProps) {
     invalidate();
   });
 
+  useDrag((dx, dy) => {
+    if (!seated.current) return;
+    const { gaze, turn } = seated.current;
+    // Scaled so the point under the finger stays under the finger.
+    const radiansPerPixel = MathUtils.degToRad(camera.fov) / canvasHeight;
+    seated.current.turn = turnHead(turn, dx, dy, radiansPerPixel);
+    camera.quaternion.copy(gazeRotation(gaze, seated.current.turn));
+    invalidate();
+  });
+
   useEffect(() => {
-    let last: { id: number; x: number; y: number } | null = null;
-
-    const start = (event: PointerEvent) => {
-      // Ignore a second finger, so two touches do not fight over the view.
-      if (last || !gaze.current) return;
-      last = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    };
-    const move = (event: PointerEvent) => {
-      if (event.pointerId !== last?.id || !gaze.current) return;
-      const { centre, now } = gaze.current;
-      // Scaled so the point under the finger stays under the finger.
-      const radiansPerPixel = MathUtils.degToRad(camera.fov) / canvas.clientHeight;
-
-      now.yaw = MathUtils.clamp(
-        now.yaw + (event.clientX - last.x) * radiansPerPixel,
-        centre.yaw - MAX_TURN,
-        centre.yaw + MAX_TURN,
-      );
-      now.pitch = MathUtils.clamp(
-        now.pitch + (event.clientY - last.y) * radiansPerPixel,
-        MAX_LOOK_DOWN,
-        MAX_LOOK_UP,
-      );
-      last = { id: event.pointerId, x: event.clientX, y: event.clientY };
-      camera.quaternion.copy(gazeRotation(now));
-      invalidate();
-    };
-    const end = (event: PointerEvent) => {
-      if (event.pointerId === last?.id) last = null;
-    };
-
-    canvas.addEventListener('pointerdown', start);
-    // On the window, so a drag still ends if the pointer leaves the canvas.
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
-    return () => {
-      canvas.removeEventListener('pointerdown', start);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
-    };
-  }, [camera, canvas, invalidate]);
-
+    isPausedNow.current = isPaused;
+    // Orbiting starts again on arrival if the camera is still on its way.
+    if (orbit.current) orbit.current.enabled = !isPaused && overview.current === null;
+  }, [isPaused]);
   return (
     <OrbitControls
       ref={orbit}

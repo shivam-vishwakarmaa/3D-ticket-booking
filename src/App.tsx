@@ -1,16 +1,19 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { BookingState } from './booking/bookingStore';
-import { MAX_HELD_SEATS } from './booking/holdStore';
 import { CALM } from './booking/chaos';
-import { booking, useBooking, useChaos } from './booking/useBooking';
+import { MAX_HELD_SEATS } from './booking/holdStore';
+import { useBooking, useChaos } from './booking/useBooking';
 import { ChaosPanel } from './components/ChaosPanel';
+import { Comparison } from './components/Comparison';
 import { HeldSeats } from './components/HeldSeats';
+import type { SeatStatus } from './components/HoldButton';
 import { PriceGuide } from './components/PriceGuide';
-import { SeatPanel, type SeatStatus } from './components/SeatPanel';
+import { SeatPanel } from './components/SeatPanel';
 import type { PriceCategoryId } from './venue/priceCategories';
 import { createSeatLayout } from './venue/seatLayout';
-import { describeSeat } from './venue/seatQueries';
+import { seatName } from './venue/seatQueries';
 import { crescentArena } from './venue/venues';
+import { ARENA, goBack, pickSeat, type View } from './view';
 
 // Three.js is large, so the page text appears first and the 3D code loads after it.
 const VenueScene = lazy(() => import('./scene/VenueScene'));
@@ -18,20 +21,22 @@ const VenueScene = lazy(() => import('./scene/VenueScene'));
 export function App() {
   const venue = crescentArena;
   const layout = useMemo(() => createSeatLayout(venue), [venue]);
-  const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
+  const [view, setView] = useState<View>(ARENA);
   const [highlighted, setHighlighted] = useState<PriceCategoryId | null>(null);
   const [isChaosOpen, setIsChaosOpen] = useState(false);
-  const bookingState = useBooking();
+  const booking = useBooking();
   const isCalm = shallowEqual(useChaos(), CALM);
-  const { isConnected, taken, seats: heldSeats } = bookingState;
-  const seat = selectedSeat === null ? null : describeSeat(layout, selectedSeat);
+
+  const pick = (seat: number) => setView((current) => pickSeat(current, seat));
+  const back = () => setView(goBack);
+  const isInArena = view.type === 'arena' || view.type === 'choosing';
 
   useEffect(() => {
-    const leaveSeat = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedSeat(null);
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setView(goBack);
     };
-    window.addEventListener('keydown', leaveSeat);
-    return () => window.removeEventListener('keydown', leaveSeat);
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
   }, []);
 
   return (
@@ -54,26 +59,17 @@ export function App() {
             <VenueScene
               venue={venue}
               layout={layout}
-              selectedSeat={selectedSeat}
-              heldSeats={heldSeats}
-              takenSeats={taken}
+              view={view}
+              heldSeats={booking.seats}
+              takenSeats={booking.taken}
               // Faded seats would spoil the view from a seat.
-              highlighted={seat ? null : highlighted}
-              onSelectSeat={setSelectedSeat}
+              highlighted={isInArena ? highlighted : null}
+              onPickSeat={pick}
             />
           </Suspense>
         </div>
 
-        {seat && selectedSeat !== null ? (
-          <SeatPanel
-            seat={seat}
-            price={venue.prices[seat.category]}
-            status={seatStatus(bookingState, selectedSeat)}
-            onHold={() => booking.hold(selectedSeat)}
-            onRelease={() => booking.release(selectedSeat)}
-            onLeave={() => setSelectedSeat(null)}
-          />
-        ) : (
+        {view.type === 'arena' && (
           <div className="intro">
             <div>
               <h1>See the view before you book the seat.</h1>
@@ -81,19 +77,50 @@ export function App() {
             </div>
           </div>
         )}
+        {view.type === 'choosing' && (
+          <div className="intro">
+            <div role="status">
+              <h1>Choose a second seat</h1>
+              <p>Click any seat to compare it with {seatName(layout, view.first)}.</p>
+            </div>
+            <button type="button" className="button button-quiet" onClick={back}>
+              Cancel
+            </button>
+          </div>
+        )}
+        {view.type === 'seat' && (
+          <SeatPanel
+            layout={layout}
+            prices={venue.prices}
+            seat={view.seat}
+            status={seatStatus(booking, view.seat)}
+            onCompare={() => setView({ type: 'choosing', first: view.seat })}
+            onLeave={back}
+          />
+        )}
+        {view.type === 'comparison' && (
+          <Comparison
+            layout={layout}
+            prices={venue.prices}
+            seats={view.seats}
+            statusOf={(seat) => seatStatus(booking, seat)}
+            onSit={pick}
+            onClose={back}
+          />
+        )}
 
         {isChaosOpen && <ChaosPanel layout={layout} />}
 
         <div className="dock">
-          {!seat && (
+          {isInArena && (
             <PriceGuide
               prices={venue.prices}
-              takenCount={isConnected ? taken.size : null}
+              takenCount={booking.isConnected ? booking.taken.size : null}
               highlighted={highlighted}
               onHighlight={setHighlighted}
             />
           )}
-          <HeldSeats layout={layout} prices={venue.prices} onViewSeat={setSelectedSeat} />
+          <HeldSeats layout={layout} prices={venue.prices} onViewSeat={pick} />
         </div>
       </main>
     </div>

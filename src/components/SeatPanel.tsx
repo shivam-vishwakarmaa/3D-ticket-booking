@@ -1,8 +1,8 @@
 import { MAX_HELD_SEATS } from '../booking/holdStore';
 import { formatPrice, getPriceCategory } from '../venue/priceCategories';
-import type { SeatDetails } from '../venue/seatQueries';
-
-export type SeatStatus = 'connecting' | 'free' | 'held' | 'taken' | 'limit-reached';
+import { describeSeat } from '../venue/seatQueries';
+import type { SeatLayout, VenueConfig } from '../venue/types';
+import { HoldButton, type SeatStatus } from './HoldButton';
 
 const EXPLANATIONS: Partial<Record<SeatStatus, string>> = {
   connecting: 'Checking which seats are free…',
@@ -11,42 +11,44 @@ const EXPLANATIONS: Partial<Record<SeatStatus, string>> = {
 };
 
 interface SeatPanelProps {
-  seat: SeatDetails;
-  price: number;
+  layout: SeatLayout;
+  prices: VenueConfig['prices'];
+  seat: number;
   status: SeatStatus;
-  onHold: () => void;
-  onRelease: () => void;
+  onCompare: () => void;
   onLeave: () => void;
 }
 
-/** Describes the seat being viewed, with the choice to hold it. */
-export function SeatPanel({ seat, price, status, onHold, onRelease, onLeave }: SeatPanelProps) {
-  const isHeld = status === 'held';
+/** Describes the seat being viewed, with the choice to hold or compare it. */
+export function SeatPanel({
+  layout,
+  prices,
+  seat,
+  status,
+  onCompare,
+  onLeave,
+}: SeatPanelProps) {
+  const { section, row, number, category, distanceToStage } = describeSeat(layout, seat);
 
   return (
     <div className="panel intro intro-seated">
       <div aria-live="polite">
         <h1>
-          Section {seat.section}, Row {seat.row}, Seat {seat.number}
+          Section {section}, Row {row}, Seat {number}
         </h1>
         <p className="seat-price">
-          <strong>{formatPrice(price)}</strong> {getPriceCategory(seat.category).name} seat
+          <strong>{formatPrice(prices[category])}</strong> {getPriceCategory(category).name} seat
         </p>
-        <p>{Math.round(seat.distanceToStage)} m from the stage. Drag to look around.</p>
+        <p>{Math.round(distanceToStage)} m from the stage. Drag to look around.</p>
         {EXPLANATIONS[status] && <p>{EXPLANATIONS[status]}</p>}
       </div>
       <div className="actions">
-        {/* One button that changes, so keyboard focus is not lost after a press. */}
-        <button
-          type="button"
-          className="button"
-          disabled={!isHeld && status !== 'free'}
-          onClick={isHeld ? onRelease : onHold}
-        >
-          {isHeld ? 'Release this seat' : 'Hold this seat'}
+        <HoldButton seat={seat} status={status} />
+        <button type="button" className="button button-quiet" onClick={onCompare}>
+          Compare
         </button>
         <button type="button" className="button button-quiet" onClick={onLeave}>
-          Back to the arena
+          Back
         </button>
       </div>
     </div>

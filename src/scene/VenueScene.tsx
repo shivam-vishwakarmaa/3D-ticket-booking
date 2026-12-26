@@ -3,11 +3,13 @@ import { Vector3 } from 'three';
 import type { PriceCategoryId } from '../venue/priceCategories';
 import { nearestSeat } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
+import type { View } from '../view';
 import { CameraRig } from './CameraRig';
 import { STAGE } from './dimensions';
 import { Ground } from './Ground';
 import { HeldSeatMarkers } from './HeldSeatMarkers';
 import { Seats } from './Seats';
+import { SplitView } from './SplitView';
 import { Stage } from './Stage';
 import { Stand } from './Stand';
 
@@ -26,32 +28,36 @@ const SEAT_REACH = 2.5;
 interface VenueSceneProps {
   venue: VenueConfig;
   layout: SeatLayout;
-  selectedSeat: number | null;
+  view: View;
   heldSeats: readonly number[];
   takenSeats: ReadonlySet<number>;
   highlighted: PriceCategoryId | null;
-  onSelectSeat: (seat: number) => void;
+  onPickSeat: (seat: number) => void;
 }
 
 export default function VenueScene({
   venue,
   layout,
-  selectedSeat,
+  view,
   heldSeats,
   takenSeats,
   highlighted,
-  onSelectSeat,
+  onPickSeat,
 }: VenueSceneProps) {
+  const selectedSeat = view.type === 'seat' ? view.seat : null;
+  const isComparing = view.type === 'comparison';
+
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
     // The nearest object is reported first. Stop there, so that a click cannot
     // reach a seat hidden behind a wall.
     event.stopPropagation();
-    if (event.delta > CLICK_TOLERANCE) return;
+    // Clicks are worked out from the arena camera, which a comparison hides.
+    if (isComparing || event.delta > CLICK_TOLERANCE) return;
 
     // Seats are tiny from far away, so a click between two rows picks the
     // closest seat instead of doing nothing.
     const seat = event.instanceId ?? nearestSeat(layout, event.point, SEAT_REACH);
-    if (seat !== null) onSelectSeat(seat);
+    if (seat !== null) onPickSeat(seat);
   };
 
   return (
@@ -96,9 +102,16 @@ export default function VenueScene({
         />
       </group>
       {/* Hidden from a seat, where they would block the view. */}
-      {selectedSeat === null && <HeldSeatMarkers layout={layout} seats={heldSeats} />}
+      {view.type === 'arena' && <HeldSeatMarkers layout={layout} seats={heldSeats} />}
+      {view.type === 'choosing' && <HeldSeatMarkers layout={layout} seats={[view.first]} />}
 
-      <CameraRig layout={layout} selectedSeat={selectedSeat} lookAt={LOOK_AT} />
+      <CameraRig
+        layout={layout}
+        selectedSeat={selectedSeat}
+        lookAt={LOOK_AT}
+        isPaused={isComparing}
+      />
+      {isComparing && <SplitView layout={layout} seats={view.seats} />}
     </Canvas>
   );
 }
