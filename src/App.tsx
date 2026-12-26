@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { crescentArena } from './venue/venues';
 
 // Three.js is large, so the page text appears first and the 3D code loads after it.
 const VenueScene = lazy(() => import('./scene/VenueScene'));
@@ -12,7 +13,7 @@ export function App() {
       <main className="app-main">
         <div className="scene">
           <Suspense fallback={<p className="scene-loading">Loading the arena…</p>}>
-            <VenueScene />
+            <VenueScene venue={crescentArena} />
           </Suspense>
         </div>
         <div className="intro">

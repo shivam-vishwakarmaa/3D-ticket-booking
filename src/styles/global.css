@@ -76,18 +76,17 @@ p {
 /* Sits on top of the scene but lets drags pass through to it. */
 .intro {
   position: absolute;
-  top: clamp(1rem, 4vw, 2.5rem);
+  top: clamp(1rem, 2vw, 1.5rem);
   left: clamp(1rem, 4vw, 2.5rem);
   right: clamp(1rem, 4vw, 2.5rem);
   display: grid;
-  gap: 0.5rem;
+  gap: 0.25rem;
   pointer-events: none;
 }
 
 .intro h1 {
-  max-width: 16ch;
-  font-size: clamp(1.75rem, 4vw, 2.75rem);
-  line-height: 1.1;
+  font-size: clamp(1.375rem, 2.5vw, 1.875rem);
+  line-height: 1.2;
   text-wrap: balance;
 }
 
