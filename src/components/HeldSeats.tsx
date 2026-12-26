@@ -11,7 +11,7 @@ interface HeldSeatsProps {
   prices: VenueConfig['prices'];
   onViewSeat: (seat: number) => void;
   onCheckout: () => void;
-  onShowTicket: (requestId: number) => void;
+  onShowTicket: (ticketId: string) => void;
 }
 
 /** The seats being held, the time left to book them, and tickets already bought. */
@@ -104,12 +104,12 @@ export function HeldSeats({
 
       {tickets.length > 0 && (
         <ul className="panel tickets" aria-label="Your tickets">
-          {tickets.map(({ id, requestId, seats: booked }) => (
+          {tickets.map(({ id, seats: booked }) => (
             <li key={id}>
               <button
                 type="button"
                 className="text-button"
-                onClick={() => onShowTicket(requestId)}
+                onClick={() => onShowTicket(id)}
               >
                 Ticket {id}
               </button>

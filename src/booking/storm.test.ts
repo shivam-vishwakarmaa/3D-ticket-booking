@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerMessage } from '../server/protocol';
-import { createSeatServer } from '../server/seatServer';
+import { createSeatServer, type SavedServer } from '../server/seatServer';
 import { seededRandom } from '../testing/seededRandom';
 import type { SeatRow } from '../venue/types';
 import { createBookingStore } from './bookingStore';
@@ -29,45 +29,63 @@ afterEach(() => {
 const sorted = (seats: Iterable<number>) => [...seats].sort((a, b) => a - b);
 
 /**
- * The real app talks to the real server through a terrible network, and presses
- * buttons at random. It gets no help to recover: once the network is calm, both
- * must come to agree by themselves.
+ * The real app talks to the real server through a terrible network, presses
+ * buttons at random and refreshes the page now and then. It gets no help to
+ * recover: once the network is calm, both must come to agree by themselves.
  */
 describe('a storm', () => {
   it.each(Array.from({ length: 50 }, (_, i) => i + 1))('ends in agreement (seed %i)', (seed) => {
     const random = seededRandom(seed);
-    const server = createSeatServer({ rows, prices, random });
-
+    let server = createSeatServer({ rows, prices, random });
+    server.openDoors();
     let settings = STORM;
-    let deliver: (message: ServerMessage) => void = () => {};
+
     // Every ticket the server hands out, including replies that get lost later.
     const sold = new Map<string, readonly number[]>();
-    const receive = server.connect((message) => {
-      if (message.type === 'reply' && message.ticket) {
-        sold.set(message.ticket.id, message.ticket.seats);
-      }
-      deliver(message);
-    });
-    const direct: Connection = {
-      send: receive,
-      onMessage: (listener) => {
-        deliver = listener;
-      },
-    };
-    const store = createBookingStore(disturb(direct, () => settings, random));
-    server.openDoors();
-
     // A seat the person let go of must never come back, not even for a moment.
     const letGo = new Set<number>();
     const cameBack = new Set<number>();
-    store.subscribe(() => {
-      for (const seat of store.getSnapshot().seats) if (letGo.has(seat)) cameBack.add(seat);
-    });
+
+    const openPage = () => {
+      let deliver: (message: ServerMessage) => void = () => {};
+      const send = server.connect((message) => {
+        if (message.type === 'reply' && message.ticket) {
+          sold.set(message.ticket.id, message.ticket.seats);
+        }
+        deliver(message);
+      });
+      const direct: Connection = {
+        send,
+        onMessage: (listener) => {
+          deliver = listener;
+        },
+      };
+      const store = createBookingStore(disturb(direct, () => settings, random), 'me');
+      // A release that was not sent before a refresh is forgotten, like any
+      // other change on a page that was not saved yet.
+      letGo.clear();
+      store.subscribe(() => {
+        if (page.store !== store) return;
+        for (const seat of store.getSnapshot().seats) if (letGo.has(seat)) cameBack.add(seat);
+      });
+      return { store, close: () => send({ type: 'goodbye' }) };
+    };
+    let page = openPage();
 
     for (let press = 0; press < 40; press++) {
+      const { store } = page;
       const { seats, isBooking } = store.getSnapshot();
       const held = seats[Math.floor(random() * seats.length)];
-      if (isBooking) {
+      if (random() < 0.08) {
+        page.close();
+        // With only one tab open, the server closes with it and starts again.
+        if (random() < 0.5) {
+          const saved: SavedServer = JSON.parse(JSON.stringify(server.save()));
+          server = createSeatServer({ rows, prices, random, saved });
+          server.openDoors();
+        }
+        page = openPage();
+      } else if (isBooking) {
         // Impatient people press the button again.
         store.book('Asha');
       } else if (random() < 0.15 && seats.length > 0) {
@@ -93,10 +111,10 @@ describe('a storm', () => {
     let truth: ServerMessage | undefined;
     server.connect((message) => {
       truth ??= message;
-    })({ type: 'sync' });
+    })({ type: 'sync', session: 'somebody else' });
     if (truth?.type !== 'snapshot') throw new Error('Expected a snapshot');
 
-    const { seats, taken, requests, tickets } = store.getSnapshot();
+    const { seats, taken, requests, tickets } = page.store.getSnapshot();
     // The person has every ticket they were sold, once, and no imaginary ones.
     expect(new Map(tickets.map((ticket) => [ticket.id, ticket.seats]))).toEqual(sold);
     expect(tickets).toHaveLength(sold.size);

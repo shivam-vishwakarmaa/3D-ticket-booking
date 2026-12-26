@@ -1,18 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClientMessage, ConfirmedHolds, ServerMessage } from '../server/protocol';
+import type { ClientMessage, ConfirmedHolds, ServerMessage, Ticket } from '../server/protocol';
 import { createBookingStore } from './bookingStore';
+import type { Connection } from './connection';
 import { HOLD_MS, MAX_HELD_SEATS } from './holdStore';
 
 /** A server that only answers when the test tells it to. */
 function setUp() {
   const sent: ClientMessage[] = [];
   let deliver: (message: ServerMessage) => void = () => {};
-  const store = createBookingStore({
+  const connection: Connection = {
     send: (message) => sent.push(message),
     onMessage: (listener) => {
       deliver = listener;
     },
-  });
+  };
+  const store = createBookingStore(connection, 'me');
   return { sent, store, deliver: (message: ServerMessage) => deliver(message) };
 }
 
@@ -27,6 +29,10 @@ let app: ReturnType<typeof setUp>;
 const state = () => app.store.getSnapshot();
 const requestsSent = () => app.sent.filter(({ type }) => type === 'hold' || type === 'release');
 
+function snapshot(version: number, taken: number[], tickets: Ticket[] = []): ServerMessage {
+  return { type: 'snapshot', version, taken, yours: NOTHING, tickets };
+}
+
 function changes(version: number, taken: number[], freed: number[] = []): ServerMessage {
   return { type: 'changes', version, taken, freed, yours: NOTHING };
 }
@@ -34,7 +40,7 @@ function changes(version: number, taken: number[], freed: number[] = []): Server
 beforeEach(() => {
   vi.useFakeTimers();
   app = setUp();
-  app.deliver({ type: 'snapshot', version: 0, taken: [1, 2], yours: NOTHING });
+  app.deliver(snapshot(0, [1, 2]));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -108,9 +114,9 @@ describe('lost messages', () => {
 
     app.sent.length = 0;
     vi.advanceTimersByTime(600);
-    expect(app.sent).toEqual([{ type: 'sync' }]);
+    expect(app.sent).toEqual([{ type: 'sync', session: 'me' }]);
 
-    app.deliver({ type: 'snapshot', version: 2, taken: [1, 2, 3, 4], yours: NOTHING });
+    app.deliver(snapshot(2, [1, 2, 3, 4]));
     expect([...state().taken]).toEqual([1, 2, 3, 4]);
   });
 });
@@ -124,7 +130,7 @@ describe('silence', () => {
     expect(app.sent).toEqual([]);
 
     vi.advanceTimersByTime(1_000);
-    expect(app.sent).toEqual([{ type: 'sync' }]);
+    expect(app.sent).toEqual([{ type: 'sync', session: 'me' }]);
   });
 });
 
@@ -145,7 +151,7 @@ describe('messages in the wrong order', () => {
 
   it('ignores a snapshot that is older than what it knows', () => {
     app.deliver(changes(1, [3]));
-    app.deliver({ type: 'snapshot', version: 0, taken: [1, 2], yours: NOTHING });
+    app.deliver(snapshot(0, [1, 2]));
     expect(state().taken.has(3)).toBe(true);
   });
 
@@ -193,6 +199,18 @@ describe('booking', () => {
     expect(state().notice).toBeNull();
     app.deliver({ type: 'reply', requestId: 2, ok: true, ticket, yours });
     expect(state()).toMatchObject({ notice: null, tickets: [ticket] });
+  });
+
+  it('shows a ticket once, whether the snapshot or the reply comes first', () => {
+    app.store.book('Asha');
+    app.deliver(snapshot(0, [1, 2, 7], [ticket]));
+    expect(state().tickets).toEqual([{ ...ticket, requestId: null }]);
+
+    const yours = { ...NOTHING, revision: 2 };
+    app.deliver({ type: 'reply', requestId: 2, ok: true, ticket, yours });
+    expect(state().tickets).toEqual([{ ...ticket, requestId: 2 }]);
+    app.deliver(snapshot(0, [1, 2, 7], [ticket]));
+    expect(state().tickets).toHaveLength(1);
   });
 
   it('explains a refusal', () => {

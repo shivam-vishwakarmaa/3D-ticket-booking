@@ -13,10 +13,23 @@ const DEMAND: Record<PriceCategoryId, number> = {
 };
 const LARGEST_GROUP = 4;
 const CHANGE_OF_MIND_MS = 8_000;
+/** How long someone's seats wait for them to come back after a refresh. */
+export const AWAY_MS = 10_000;
 
+/** A person. It outlives a refresh, and the server closing. */
+interface Session {
+  id: string;
+  holds: HoldStore;
+  tickets: readonly Ticket[];
+  /** Null while they are away. */
+  client: Client | null;
+  awayTimer?: ReturnType<typeof setTimeout>;
+}
+
+/** One connection from a tab. A refresh ends it and starts another. */
 interface Client {
   send: (message: ServerMessage) => void;
-  holds: HoldStore;
+  session: Session;
   /** Counts the changes sent to this person. */
   version: number;
   /** Counts the changes to this person's own seats. */
@@ -24,6 +37,7 @@ interface Client {
   /** The newest request handled, kept in case its reply gets lost. */
   lastReply: { requestId: number; ok: boolean; ticket?: Ticket } | null;
 }
+
 /** Owns every seat that is sold, to a simulated buyer or a real person. */
 const SOLD = 'sold';
 /** Leaves out letters and digits that look alike, such as O and 0. */
@@ -34,9 +48,21 @@ interface SeatChanges {
   freed?: readonly number[];
 }
 
+/** Everything needed to carry on after the server closes. */
+export interface SavedServer {
+  sold: readonly number[];
+  sessions: readonly {
+    id: string;
+    seats: readonly number[];
+    expiresAt: number | null;
+    tickets: readonly Ticket[];
+  }[];
+}
+
 interface SeatServerOptions {
   rows: readonly SeatRow[];
   prices: VenueConfig['prices'];
+  saved?: SavedServer | null;
   /** Replaced in tests, so that they always see the same buyers. */
   random?: () => number;
 }
@@ -45,12 +71,17 @@ interface SeatServerOptions {
  * Decides who has each seat. There is one server for every open tab, and it
  * handles one message at a time, so two people can never both get a seat.
  */
-export function createSeatServer({ rows, prices, random = Math.random }: SeatServerOptions) {
-  const owners = new Map<number, Client | typeof SOLD>();
-  const clients = new Set<Client>();
+export function createSeatServer({
+  rows,
+  prices,
+  saved = null,
+  random = Math.random,
+}: SeatServerOptions) {
+  const owners = new Map<number, Session | typeof SOLD>();
+  const sessions = new Map<string, Session>();
 
-  const holdsOf = ({ holds, revision }: Client): ConfirmedHolds => {
-    const { seats, expiresAt } = holds.getSnapshot();
+  const holdsOf = ({ session, revision }: Client): ConfirmedHolds => {
+    const { seats, expiresAt } = session.holds.getSnapshot();
     return { seats, expiresAt, revision };
   };
 
@@ -65,37 +96,42 @@ export function createSeatServer({ rows, prices, random = Math.random }: SeatSer
     });
   };
 
-  const tellOthers = (client: Client | null, changes: SeatChanges) => {
-    for (const other of clients) if (other !== client) tell(other, changes);
+  const tellOthers = (session: Session | null, changes: SeatChanges) => {
+    for (const other of sessions.values()) {
+      if (other !== session && other.client) tell(other.client, changes);
+    }
   };
 
   /** Keeps `owners` in step with one person's holds, whatever changed them. */
-  const watchHolds = (client: Client) => {
-    let before: readonly number[] = [];
-    client.holds.subscribe(() => {
-      const { seats: after, timedOut } = client.holds.getSnapshot();
+  const watchHolds = (session: Session) => {
+    let before = session.holds.getSnapshot().seats;
+    for (const seat of before) owners.set(seat, session);
+
+    session.holds.subscribe(() => {
+      const { seats: after, timedOut } = session.holds.getSnapshot();
       const taken = after.filter((seat) => !before.includes(seat));
       // A booked seat also leaves the holds, but it belongs to nobody else.
       const freed = before.filter(
-        (seat) => !after.includes(seat) && owners.get(seat) === client,
+        (seat) => !after.includes(seat) && owners.get(seat) === session,
       );
       before = after;
-      client.revision++;
+      if (session.client) session.client.revision++;
 
-      for (const seat of taken) owners.set(seat, client);
+      for (const seat of taken) owners.set(seat, session);
       for (const seat of freed) owners.delete(seat);
-      if (taken.length + freed.length > 0) tellOthers(client, { taken, freed });
+      if (taken.length + freed.length > 0) tellOthers(session, { taken, freed });
       // Other changes were asked for, so the reply already covers them.
-      if (timedOut) tell(client, {});
+      if (timedOut && session.client) tell(session.client, {});
     });
   };
-  const tryToHold = (client: Client, seat: number): boolean => {
+
+  const tryToHold = (session: Session, seat: number): boolean => {
     const owner = owners.get(seat);
     // The seat may only look taken because its owner's timer is running late.
     if (owner && owner !== SOLD) owner.holds.releaseIfExpired();
 
-    const isTaken = owners.has(seat) && owners.get(seat) !== client;
-    return !isTaken && client.holds.hold(seat);
+    const isTaken = owners.has(seat) && owners.get(seat) !== session;
+    return !isTaken && session.holds.hold(seat);
   };
 
   const priceOf = (seat: number): number => {
@@ -116,17 +152,20 @@ export function createSeatServer({ rows, prices, random = Math.random }: SeatSer
    * meantime, they should decide again instead of paying for the rest.
    */
   const tryToBook = (client: Client, seats: readonly number[], name: string): Ticket | null => {
-    client.holds.releaseIfExpired();
-    const { seats: held } = client.holds.getSnapshot();
+    const { session } = client;
+    session.holds.releaseIfExpired();
+    const { seats: held } = session.holds.getSnapshot();
     const isSame = held.length === seats.length && seats.every((seat) => held.includes(seat));
     if (!isSame || seats.length === 0) return null;
 
     for (const seat of seats) owners.set(seat, SOLD);
-    client.holds.clear();
+    session.holds.clear();
     // To everyone else these seats were already taken.
     tell(client, { taken: seats });
     const total = seats.reduce((sum, seat) => sum + priceOf(seat), 0);
-    return { id: createTicketId(), name, seats, total };
+    const ticket = { id: createTicketId(), name, seats, total };
+    session.tickets = [...session.tickets, ticket];
+    return ticket;
   };
 
   const handleRequest = (
@@ -147,44 +186,74 @@ export function createSeatServer({ rows, prices, random = Math.random }: SeatSer
           ? { requestId, ok: true, ticket }
           : { requestId, ok: false };
       } else if (request.type === 'hold') {
-        client.lastReply = { requestId, ok: tryToHold(client, request.seat) };
+        client.lastReply = { requestId, ok: tryToHold(client.session, request.seat) };
       } else {
-        client.holds.release(request.seat);
+        client.session.holds.release(request.seat);
         client.lastReply = { requestId, ok: true };
       }
     }
     client.send({ type: 'reply', ...client.lastReply!, yours: holdsOf(client) });
   };
 
-  const join = (send: Client['send']): Client => {
-    const client = { send, holds: createHoldStore(), version: 0, revision: 0, lastReply: null };
-    watchHolds(client);
-    clients.add(client);
-    return client;
+  /** A refresh looks the same as leaving, so keep the seats for a moment. */
+  const waitForReturn = (session: Session) => {
+    session.client = null;
+    clearTimeout(session.awayTimer);
+    session.awayTimer = setTimeout(() => {
+      for (const seat of session.holds.getSnapshot().seats) session.holds.release(seat);
+    }, AWAY_MS);
+  };
+
+  const openSession = (
+    id: string,
+    holds: HoldStore = createHoldStore(),
+    tickets: readonly Ticket[] = [],
+  ): Session => {
+    const session: Session = { id, holds, tickets, client: null };
+    sessions.set(id, session);
+    watchHolds(session);
+    return session;
+  };
+
+  const join = (id: string, send: Client['send']): Client => {
+    const known = sessions.get(id);
+    // Duplicating a tab copies its session. The copy is somebody new, because two
+    // tabs sharing the same seats would undo each other's choices.
+    const isCopy = known !== undefined && known.client !== null;
+    const session = isCopy || !known ? openSession(isCopy ? createTicketId() : id) : known;
+    clearTimeout(session.awayTimer);
+    session.client = { send, session, version: 0, revision: 0, lastReply: null };
+    return session.client;
   };
 
   const connect = (send: Client['send']) => {
     let client: Client | null = null;
+    let hasLeft = false;
 
     return (message: ClientMessage) => {
-      if (message.type === 'sync') {
-        client ??= join(send);
-        client.holds.releaseIfExpired();
-        const taken = [...owners].filter(([, owner]) => owner !== client).map(([seat]) => seat);
-        send({ type: 'snapshot', version: client.version, taken, yours: holdsOf(client) });
-        return;
-      }
-      if (!client) return;
+      // Slow messages from a page can arrive after it closed. Listening to them
+      // would open the session again, and lock out the page that replaced it.
+      if (hasLeft) return;
 
       if (message.type === 'goodbye') {
-        clients.delete(client);
-        for (const seat of client.holds.getSnapshot().seats) client.holds.release(seat);
-        client = null;
+        // This counts even if the page closed before it managed to connect.
+        hasLeft = true;
+        if (client) waitForReturn(client.session);
         return;
       }
-      handleRequest(client, message);
+      if (message.type === 'sync') {
+        client ??= join(message.session, send);
+        const { session, version } = client;
+        session.holds.releaseIfExpired();
+        const taken = [...owners].filter(([, owner]) => owner !== session).map(([seat]) => seat);
+        const { tickets } = session;
+        send({ type: 'snapshot', version, taken, yours: holdsOf(client), tickets });
+        return;
+      }
+      if (client) handleRequest(client, message);
     };
   };
+
   const groupSize = () => 1 + Math.floor(random() * LARGEST_GROUP);
 
   const sellEarlySeats = () => {
@@ -228,14 +297,31 @@ export function createSeatServer({ rows, prices, random = Math.random }: SeatSer
     setTimeout(nextBuyer, 200 + random() * 600);
   };
 
+  for (const seat of saved?.sold ?? []) owners.set(seat, SOLD);
+  for (const { id, seats, expiresAt, tickets } of saved?.sessions ?? []) {
+    waitForReturn(openSession(id, createHoldStore({ seats, expiresAt }), tickets));
+  }
+
   return {
     /** Returns the function that handles messages from this connection. */
     connect,
 
     /** Sells some seats and starts a steady stream of simulated buyers. */
     openDoors() {
-      sellEarlySeats();
+      if (!saved) sellEarlySeats();
       nextBuyer();
+    },
+
+    save(): SavedServer {
+      return {
+        sold: [...owners].filter(([, owner]) => owner === SOLD).map(([seat]) => seat),
+        sessions: [...sessions.values()]
+          .map(({ id, holds, tickets }) => {
+            const { seats, expiresAt } = holds.getSnapshot();
+            return { id, seats, expiresAt, tickets };
+          })
+          .filter(({ seats, tickets }) => seats.length > 0 || tickets.length > 0),
+      };
     },
   };
 }

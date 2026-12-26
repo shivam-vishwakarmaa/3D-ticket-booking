@@ -6,8 +6,11 @@
  */
 
 export type ClientMessage =
-  /** Asks for a snapshot. The first one also joins the server. */
-  | { type: 'sync' }
+  /**
+   * Asks for a snapshot. The first one also joins the server. After a refresh,
+   * the session gives a person their seats and tickets back.
+   */
+  | { type: 'sync'; session: string }
   | { type: 'goodbye' }
   /** `requestId` goes up with each request, and stays the same on a retry. */
   | { type: 'hold' | 'release'; requestId: number; seat: number }
@@ -42,7 +45,13 @@ export interface Changes {
 
 export type ServerMessage =
   /** The whole picture after `version`. `taken` leaves out the tab's own seats. */
-  | { type: 'snapshot'; version: number; taken: readonly number[]; yours: ConfirmedHolds }
+  | {
+      type: 'snapshot';
+      version: number;
+      taken: readonly number[];
+      yours: ConfirmedHolds;
+      tickets: readonly Ticket[];
+    }
   | Changes
   | {
       type: 'reply';

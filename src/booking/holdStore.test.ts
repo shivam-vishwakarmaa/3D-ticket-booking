@@ -74,6 +74,16 @@ describe('a clock that jumps ahead', () => {
   });
 });
 
+describe('restoring saved seats', () => {
+  it('keeps the original deadline', () => {
+    const restored = createHoldStore({ seats: [7], expiresAt: Date.now() + 5_000 });
+    vi.advanceTimersByTime(4_999);
+    expect(restored.getSnapshot().seats).toEqual([7]);
+    vi.advanceTimersByTime(1);
+    expect(restored.getSnapshot()).toMatchObject({ seats: [], timedOut: true });
+  });
+});
+
 describe('subscribe', () => {
   it('tells listeners about changes until they unsubscribe', () => {
     const listener = vi.fn();

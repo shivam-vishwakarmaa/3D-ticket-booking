@@ -3,7 +3,7 @@ import type { BookingState } from './booking/bookingStore';
 import { MAX_HELD_SEATS } from './booking/holdStore';
 import { useBooking } from './booking/useBooking';
 import { ChaosPanel } from './components/ChaosPanel';
-import { Checkout } from './components/Checkout';
+import { Checkout, type ShownBooking } from './components/Checkout';
 import { Comparison } from './components/Comparison';
 import { HeldSeats } from './components/HeldSeats';
 import type { SeatStatus } from './components/HoldButton';
@@ -34,7 +34,7 @@ export function Concert({ venue, isChaosOpen }: ConcertProps) {
   const [isBrowsing, setIsBrowsing] = useState(false);
   const [lastSeat, setLastSeat] = useState<number | null>(null);
   /** The booking shown in the checkout, or null for a new one. */
-  const [shownBooking, setShownBooking] = useState<number | null>(null);
+  const [shownBooking, setShownBooking] = useState<ShownBooking | null>(null);
   const finder = useRef<HTMLDialogElement>(null);
   const checkout = useRef<HTMLDialogElement>(null);
   const booking = useBooking();
@@ -45,8 +45,8 @@ export function Concert({ venue, isChaosOpen }: ConcertProps) {
     setView((current) => pickSeat(current, seat));
   };
   const back = () => setView(goBack);
-  const openCheckout = (requestId: number | null) => {
-    setShownBooking(requestId);
+  const openCheckout = (booking: ShownBooking | null) => {
+    setShownBooking(booking);
     checkout.current?.showModal();
   };
   const yourSeats = useMemo(
@@ -165,8 +165,8 @@ export function Concert({ venue, isChaosOpen }: ConcertProps) {
         dialog={checkout}
         venue={venue}
         layout={layout}
-        requestId={shownBooking}
-        onBook={setShownBooking}
+        shown={shownBooking}
+        onBook={(requestId) => setShownBooking({ requestId })}
         onClose={rescueFocus}
       />
       {isBrowsing && (
@@ -196,7 +196,7 @@ export function Concert({ venue, isChaosOpen }: ConcertProps) {
           onViewSeat={pick}
           // While a booking is being confirmed, go back to that one.
           onCheckout={() => openCheckout(booking.isBooking ? shownBooking : null)}
-          onShowTicket={openCheckout}
+          onShowTicket={(ticketId) => openCheckout({ ticketId })}
         />
       </div>
     </main>

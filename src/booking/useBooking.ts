@@ -2,6 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 import { type BookingState, type BookingStore, createBookingStore } from './bookingStore';
 import { type ChaosSettings, createChaosStore, disturb } from './chaos';
 import { connectToServer } from './connection';
+import { getSession } from './session';
 
 export const chaos = createChaosStore();
 
@@ -14,7 +15,8 @@ const stores = new Map<string, BookingStore>();
 export function getBookingStore(venueId: string): BookingStore {
   let store = stores.get(venueId);
   if (!store) {
-    store = createBookingStore(disturb(connectToServer(venueId), chaos.getSnapshot));
+    const connection = disturb(connectToServer(venueId), chaos.getSnapshot);
+    store = createBookingStore(connection, getSession());
     stores.set(venueId, store);
   }
   return store;

@@ -31,9 +31,9 @@ export type SeatRequest = Action & {
   status: 'waiting' | 'confirmed' | 'refused' | 'timed-out';
 };
 
-/** A ticket, and the request that bought it. */
+/** A ticket, and the request that bought it, unless that was before a refresh. */
 export interface BoughtTicket extends Ticket {
-  requestId: number;
+  requestId: number | null;
 }
 
 export interface BookingState {
@@ -65,7 +65,7 @@ export interface BookingState {
  * - Changes are applied in order. If one stays missing, or everything goes
  *   quiet, ask for a snapshot.
  */
-export function createBookingStore(connection: Connection) {
+export function createBookingStore(connection: Connection, session: string) {
   const { getSnapshot, subscribe, set } = createStore<BookingState>({
     isConnected: false,
     taken: new Set(),
@@ -145,7 +145,7 @@ export function createBookingStore(connection: Connection) {
   /** Asks for a snapshot until one arrives. */
   const sync = () => {
     clearTimeout(syncTimer);
-    connection.send({ type: 'sync' });
+    connection.send({ type: 'sync', session });
     syncTimer = setTimeout(sync, FIRST_RETRY_MS * 2);
   };
 
@@ -182,8 +182,9 @@ export function createBookingStore(connection: Connection) {
     ticket: Ticket | undefined,
   ): Partial<Pick<BookingState, 'notice' | 'tickets'>> => {
     if (ticket) {
-      const tickets = [...getSnapshot().tickets, { ...ticket, requestId: id }];
-      return { notice: null, tickets };
+      // A snapshot can bring the ticket before the reply does.
+      const others = getSnapshot().tickets.filter((other) => other.id !== ticket.id);
+      return { notice: null, tickets: [...others, { ...ticket, requestId: id }] };
     }
     return { notice: { type: Date.now() >= deadline ? 'expired' : 'not-booked' } };
   };
@@ -203,7 +204,11 @@ export function createBookingStore(connection: Connection) {
           taken = applyInOrder(new Set(message.taken));
         }
         if (early.size === 0) stopSync();
-        update({ ...news, isConnected: true, taken });
+        const { tickets } = getSnapshot();
+        const added = message.tickets
+          .filter(({ id }) => !tickets.some((ticket) => ticket.id === id))
+          .map((ticket) => ({ ...ticket, requestId: null }));
+        update({ ...news, isConnected: true, taken, tickets: [...tickets, ...added] });
         break;
       }
 

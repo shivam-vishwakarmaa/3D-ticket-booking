@@ -21,12 +21,10 @@ export type HoldStore = ReturnType<typeof createHoldStore>;
  * All seats share one deadline, set by the first seat. Otherwise, adding seats
  * one at a time would let someone keep a whole row forever.
  */
-export function createHoldStore() {
-  const { getSnapshot, subscribe, set } = createStore<HoldState>({
-    seats: [],
-    expiresAt: null,
-    timedOut: false,
-  });
+export function createHoldStore(
+  saved: Pick<HoldState, 'seats' | 'expiresAt'> = { seats: [], expiresAt: null },
+) {
+  const { getSnapshot, subscribe, set } = createStore<HoldState>({ ...saved, timedOut: false });
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   /**
@@ -49,6 +47,7 @@ export function createHoldStore() {
       waitForExpiry();
     }, expiresAt - Date.now());
   };
+  waitForExpiry();
 
   return {
     getSnapshot,

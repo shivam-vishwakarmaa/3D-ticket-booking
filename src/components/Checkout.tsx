@@ -6,12 +6,15 @@ import { describeSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
 import { Countdown } from './Countdown';
 
+/** A booking being made, by its request, or a ticket that already exists. */
+export type ShownBooking = { requestId: number } | { ticketId: string };
+
 interface CheckoutProps {
   dialog: RefObject<HTMLDialogElement | null>;
   venue: VenueConfig;
   layout: SeatLayout;
   /** The booking to show, or null to start a new one. */
-  requestId: number | null;
+  shown: ShownBooking | null;
   onBook: (requestId: number) => void;
   onClose: () => void;
 }
@@ -21,7 +24,7 @@ export function Checkout({
   dialog,
   venue,
   layout,
-  requestId,
+  shown,
   onBook,
   onClose,
 }: CheckoutProps) {
@@ -29,7 +32,10 @@ export function Checkout({
   const { seats: heldSeats, expiresAt, requests, tickets } = useBooking();
   const [name, setName] = useState('');
 
-  const ticket = tickets.find((other) => other.requestId === requestId);
+  const requestId = shown && 'requestId' in shown ? shown.requestId : null;
+  const ticket = tickets.find((other) =>
+    shown && 'ticketId' in shown ? other.id === shown.ticketId : isBoughtBy(other, requestId),
+  );
   const request = requests.find(({ id }) => id === requestId);
   const isWaiting = request?.status === 'waiting';
   // While waiting, show what was asked for. The seats may already have left the
@@ -123,6 +129,10 @@ export function Checkout({
       </button>
     </dialog>
   );
+}
+
+function isBoughtBy(ticket: BoughtTicket, requestId: number | null): boolean {
+  return requestId !== null && ticket.requestId === requestId;
 }
 
 interface TicketDetailsProps {

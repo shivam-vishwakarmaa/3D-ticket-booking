@@ -3,7 +3,7 @@ import { HOLD_MS } from '../booking/holdStore';
 import { seededRandom } from '../testing/seededRandom';
 import type { SeatRow } from '../venue/types';
 import type { ClientMessage, ServerMessage } from './protocol';
-import { createSeatServer } from './seatServer';
+import { AWAY_MS, createSeatServer, type SavedServer } from './seatServer';
 
 const prices = { front: 12_000, premium: 8_000, standard: 5_000, value: 3_000, budget: 1_500 };
 
@@ -12,12 +12,14 @@ const rows: SeatRow[] = [
   { section: '201', row: 'A', category: 'budget', firstSeat: 100, seatCount: 100 },
 ];
 
-function join(server: ReturnType<typeof createSeatServer>) {
+let people = 0;
+function join(server: ReturnType<typeof createSeatServer>, session = `person-${++people}`) {
   const received: ServerMessage[] = [];
   const send = server.connect((message) => received.push(message));
   let requestId = 0;
-  send({ type: 'sync' });
+  send({ type: 'sync', session });
   return {
+    session,
     received,
     send: (message: ClientMessage) => send(message),
     hold: (seat: number) => send({ type: 'hold', seat, requestId: ++requestId }),
@@ -72,19 +74,92 @@ describe('two people and one seat', () => {
     expect(second.last()).toMatchObject({ ok: true, yours: { seats: [5] } });
   });
 
-  it('frees the seats of someone who leaves', () => {
+  it('frees the seats of someone who leaves and stays away', () => {
     first.hold(5);
     first.send({ type: 'goodbye' });
+    second.hold(5);
+    expect(second.last()).toMatchObject({ ok: false });
+
+    vi.advanceTimersByTime(AWAY_MS);
     second.hold(5);
     expect(second.last()).toMatchObject({ ok: true });
   });
 
   it("leaves a person's own seats out of their list of taken seats", () => {
     first.hold(5);
-    first.send({ type: 'sync' });
+    first.send({ type: 'sync', session: first.session });
     expect(first.last()).toMatchObject({ type: 'snapshot', taken: [], yours: { seats: [5] } });
-    second.send({ type: 'sync' });
+    second.send({ type: 'sync', session: second.session });
     expect(second.last()).toMatchObject({ type: 'snapshot', taken: [5] });
+  });
+});
+
+describe('coming back after a refresh', () => {
+  it('gives back the seats, with the same deadline, and the tickets', () => {
+    first.hold(5);
+    first.send({ type: 'book', requestId: 2, seats: [5], name: 'Asha' });
+    first.send({ type: 'hold', requestId: 3, seat: 6 });
+    const expiresAt = Date.now() + HOLD_MS;
+    first.send({ type: 'goodbye' });
+    vi.advanceTimersByTime(AWAY_MS - 1);
+
+    const again = join(server, first.session);
+    expect(again.last()).toMatchObject({
+      type: 'snapshot',
+      yours: { seats: [6], expiresAt },
+      tickets: [{ name: 'Asha', seats: [5] }],
+    });
+    // They are back, so the seats must not be released any more.
+    vi.advanceTimersByTime(AWAY_MS);
+    second.hold(6);
+    expect(second.last()).toMatchObject({ ok: false });
+  });
+
+  it('starts counting requests again', () => {
+    first.hold(5);
+    first.hold(6);
+    first.send({ type: 'goodbye' });
+    const again = join(server, first.session);
+    again.hold(7);
+    expect(again.last()).toMatchObject({ requestId: 1, ok: true, yours: { seats: [5, 6, 7] } });
+  });
+
+  it('is not confused by a message from the old page that arrives late', () => {
+    first.hold(5);
+    first.send({ type: 'goodbye' });
+    first.send({ type: 'sync', session: first.session });
+    expect(join(server, first.session).last()).toMatchObject({ yours: { seats: [5] } });
+  });
+
+  it('is not confused by a page that closed before it could connect', () => {
+    first.hold(5);
+    first.send({ type: 'goodbye' });
+    const quick = server.connect(() => {});
+    quick({ type: 'goodbye' });
+    quick({ type: 'sync', session: first.session });
+    expect(join(server, first.session).last()).toMatchObject({ yours: { seats: [5] } });
+  });
+
+  it('treats a copied tab as somebody new', () => {
+    first.hold(5);
+    const copy = join(server, first.session);
+    expect(copy.last()).toMatchObject({ taken: [5], yours: { seats: [] }, tickets: [] });
+  });
+
+  it('remembers everything when the server itself starts again', () => {
+    first.hold(5);
+    first.send({ type: 'book', requestId: 2, seats: [5], name: 'Asha' });
+    first.send({ type: 'hold', requestId: 3, seat: 6 });
+    // A round trip through text, to be sure that it can be stored.
+    const saved: SavedServer = JSON.parse(JSON.stringify(server.save()));
+
+    const restarted = createSeatServer({ rows, prices, saved });
+    expect(join(restarted, first.session).last()).toMatchObject({
+      taken: [5],
+      yours: { seats: [6] },
+      tickets: [{ seats: [5] }],
+    });
+    expect(join(restarted).last()).toMatchObject({ taken: [5, 6], yours: { seats: [] } });
   });
 });
 

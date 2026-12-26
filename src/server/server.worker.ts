@@ -2,9 +2,12 @@ import { createSeatLayout } from '../venue/seatLayout';
 import { findVenue } from '../venue/venues';
 import type { ClientMessage, ServerMessage } from './protocol';
 import { createSeatServer } from './seatServer';
+import { createStorage } from './storage';
 
 /** Makes the server feel as far away as a real one. */
 const LATENCY_MS = 200;
+/** Seats change all the time, so save now and then instead of every time. */
+const SAVE_EVERY_MS = 500;
 
 interface Port {
   postMessage(message: ServerMessage): void;
@@ -12,16 +15,45 @@ interface Port {
 }
 
 const venue = findVenue(self.name);
-const server = createSeatServer({ rows: createSeatLayout(venue).rows, prices: venue.prices });
-server.openDoors();
+const storage = createStorage(venue.id);
 
-function serve(port: Port) {
-  const receive = server.connect((message) => port.postMessage(message));
-  port.onmessage = ({ data }) => {
+const starting = storage.load().then((saved) => {
+  const server = createSeatServer({
+    rows: createSeatLayout(venue).rows,
+    prices: venue.prices,
+    saved,
+  });
+  server.openDoors();
+  setInterval(() => storage.save(server.save()), SAVE_EVERY_MS);
+  return server;
+});
+
+async function serve(port: Port) {
+  // Tabs can connect before the saved seats are loaded, so keep what they say.
+  const early: ClientMessage[] = [];
+  port.onmessage = ({ data }) => early.push(data);
+
+  const server = await starting;
+  const receive = server.connect((message) => {
+    // Nobody should hear that they have a ticket before it is safely stored.
+    if (message.type === 'reply' && message.ticket) {
+      storage.save(server.save()).then(() => port.postMessage(message));
+    } else {
+      port.postMessage(message);
+    }
+  });
+
+  const handle = (message: ClientMessage) => {
     // A tab says goodbye as it closes, so there is no time to wait.
-    if (data.type === 'goodbye') receive(data);
-    else setTimeout(() => receive(data), LATENCY_MS);
+    if (message.type === 'goodbye') {
+      receive(message);
+      storage.save(server.save());
+    } else {
+      setTimeout(() => receive(message), LATENCY_MS);
+    }
   };
+  early.forEach(handle);
+  port.onmessage = ({ data }) => handle(data);
 }
 
 const scope = self as unknown as Port & {
