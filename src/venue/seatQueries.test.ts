@@ -23,6 +23,17 @@ describe('describeSeat', () => {
     expect(front).toBeLessThan(back);
   });
 
+  it('knows which seats face the stage and which are beside it', () => {
+    const angleOf = (section: string) => {
+      const row = layout.rows.find((candidate) => candidate.section === section)!;
+      return describeSeat(layout, row.firstSeat + Math.floor(row.seatCount / 2)).sideAngle;
+    };
+    // F2 is in the middle of the floor, and 101 is at the end of the stand.
+    expect(angleOf('F2')).toBeLessThan(2);
+    expect(angleOf('101')).toBeGreaterThan(60);
+    expect(angleOf('101')).toBeCloseTo(angleOf('116'), 0);
+  });
+
   it('rejects seats that do not exist', () => {
     expect(() => describeSeat(layout, -1)).toThrow(RangeError);
     expect(() => describeSeat(layout, layout.count)).toThrow(RangeError);

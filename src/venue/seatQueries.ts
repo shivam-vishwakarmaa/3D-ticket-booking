@@ -16,6 +16,8 @@ export interface SeatDetails {
   category: PriceCategoryId;
   /** Straight-line distance to the front of the stage, in metres. */
   distanceToStage: number;
+  /** Degrees from straight ahead: 0 faces the stage and 90 is beside it. */
+  sideAngle: number;
 }
 
 export function seatPosition(layout: SeatLayout, seat: number): Point {
@@ -42,13 +44,15 @@ export function describeSeat(layout: SeatLayout, seat: number): SeatDetails {
     else high = middle - 1;
   }
   const { section, row, category, firstSeat } = layout.rows[low]!;
+  const behindStageFront = z - (STAGE.z + STAGE.depth / 2);
 
   return {
     section,
     row,
     number: seat - firstSeat + 1,
     category,
-    distanceToStage: Math.hypot(x, y - STAGE.height, z - (STAGE.z + STAGE.depth / 2)),
+    distanceToStage: Math.hypot(x, y - STAGE.height, behindStageFront),
+    sideAngle: (Math.atan2(Math.abs(x), behindStageFront) * 180) / Math.PI,
   };
 }
 
