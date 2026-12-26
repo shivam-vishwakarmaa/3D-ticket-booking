@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { PriceGuide } from './components/PriceGuide';
+import { formatPrice, getPriceCategory, type PriceCategoryId } from './venue/priceCategories';
 import { createSeatLayout } from './venue/seatLayout';
 import { describeSeat } from './venue/seatQueries';
 import { crescentArena } from './venue/venues';
@@ -10,6 +12,7 @@ export function App() {
   const venue = crescentArena;
   const layout = useMemo(() => createSeatLayout(venue), [venue]);
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
+  const [highlighted, setHighlighted] = useState<PriceCategoryId | null>(null);
   const seat = selectedSeat === null ? null : describeSeat(layout, selectedSeat);
 
   useEffect(() => {
@@ -32,6 +35,8 @@ export function App() {
               venue={venue}
               layout={layout}
               selectedSeat={selectedSeat}
+              // Faded seats would spoil the view from a seat.
+              highlighted={seat ? null : highlighted}
               onSelectSeat={setSelectedSeat}
             />
           </Suspense>
@@ -43,6 +48,10 @@ export function App() {
                 <h1>
                   Section {seat.section}, Row {seat.row}, Seat {seat.number}
                 </h1>
+                <p className="seat-price">
+                  <strong>{formatPrice(venue.prices[seat.category])}</strong>{' '}
+                  {getPriceCategory(seat.category).name} seat
+                </p>
                 <p>{Math.round(seat.distanceToStage)} m from the stage. Drag to look around.</p>
               </>
             ) : (
@@ -58,6 +67,13 @@ export function App() {
             </button>
           )}
         </div>
+        {!seat && (
+          <PriceGuide
+            prices={venue.prices}
+            highlighted={highlighted}
+            onHighlight={setHighlighted}
+          />
+        )}
       </main>
     </div>
   );

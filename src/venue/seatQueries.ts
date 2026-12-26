@@ -1,4 +1,5 @@
 import { STAGE } from '../scene/dimensions';
+import type { PriceCategoryId } from './priceCategories';
 import type { SeatLayout } from './types';
 
 export interface Point {
@@ -12,6 +13,7 @@ export interface SeatDetails {
   row: string;
   /** Position in the row, counting from 1. */
   number: number;
+  category: PriceCategoryId;
   /** Straight-line distance to the front of the stage, in metres. */
   distanceToStage: number;
 }
@@ -39,12 +41,13 @@ export function describeSeat(layout: SeatLayout, seat: number): SeatDetails {
     if (layout.rows[middle]!.firstSeat <= seat) low = middle;
     else high = middle - 1;
   }
-  const { section, row, firstSeat } = layout.rows[low]!;
+  const { section, row, category, firstSeat } = layout.rows[low]!;
 
   return {
     section,
     row,
     number: seat - firstSeat + 1,
+    category,
     distanceToStage: Math.hypot(x, y - STAGE.height, z - (STAGE.z + STAGE.depth / 2)),
   };
 }

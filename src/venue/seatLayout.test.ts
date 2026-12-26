@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { measureArc } from './oval';
+import { PRICE_CATEGORIES } from './priceCategories';
 import { createSeatLayout, rowLetter, SEAT_SPACING } from './seatLayout';
 import { crescentArena } from './venues';
 
@@ -58,6 +59,30 @@ describe('createSeatLayout', () => {
     }
   });
 
+  it('uses every price category, and charges one price per section', () => {
+    const bySection = new Map(layout.rows.map(({ section, category }) => [section, category]));
+    for (const { section, category } of layout.rows) {
+      expect(category).toBe(bySection.get(section));
+    }
+    expect(new Set(bySection.values()).size).toBe(PRICE_CATEGORIES.length);
+  });
+
+  it('charges the same on both sides of the stage', () => {
+    const categoryOf = (section: string) =>
+      layout.rows.find((row) => row.section === section)?.category;
+    expect(categoryOf('101')).toBe(categoryOf('116'));
+    expect(categoryOf('102')).toBe(categoryOf('115'));
+    expect(categoryOf('201')).toBe(categoryOf('220'));
+  });
+
+  it('rejects a venue with a missing price category', () => {
+    const broken = {
+      ...crescentArena,
+      floorBlocks: { ...crescentArena.floorBlocks, categories: ['front'] as const },
+    };
+    expect(() => createSeatLayout(broken)).toThrow('expected 4 price categories, got 1');
+  });
+
   it('turns every seat towards the middle of the arena', () => {
     let facingAway = 0;
     for (const row of layout.rows.filter(({ section }) => !section.startsWith('F'))) {
@@ -83,6 +108,13 @@ describe('measureArc', () => {
     for (const distance of [0, 12.5, 100, arc.length]) {
       expect(arc.distanceAt(arc.angleAt(distance))).toBeCloseTo(distance, 6);
     }
+  });
+});
+
+describe('prices', () => {
+  it('fall from the first category to the last', () => {
+    const prices = PRICE_CATEGORIES.map(({ id }) => crescentArena.prices[id]);
+    expect(prices).toEqual([...prices].sort((a, b) => b - a));
   });
 });
 

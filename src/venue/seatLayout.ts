@@ -1,4 +1,5 @@
 import { growOval, inwardYaw, measureArc, pointOnOval } from './oval';
+import type { PriceCategoryId } from './priceCategories';
 import type { Oval, SeatLayout, SeatRow, StandConfig, VenueConfig } from './types';
 
 /** Distance between the centres of neighbouring seats. */
@@ -11,12 +12,11 @@ interface LayoutBuilder {
   positions: number[];
   yaws: number[];
   rows: SeatRow[];
-  sectionCount: number;
 }
 
 /** Turns a venue's settings into the position of every seat. */
 export function createSeatLayout(venue: VenueConfig): SeatLayout {
-  const builder: LayoutBuilder = { positions: [], yaws: [], rows: [], sectionCount: 0 };
+  const builder: LayoutBuilder = { positions: [], yaws: [], rows: [] };
 
   addFloorBlocks(builder, venue);
   for (const stand of venue.stands) addStand(builder, venue.floor, stand);
@@ -30,7 +30,10 @@ export function createSeatLayout(venue: VenueConfig): SeatLayout {
 }
 
 function addFloorBlocks(builder: LayoutBuilder, venue: VenueConfig) {
-  const { columns, blocksDeep, rows, seatsPerRow, rowDepth, gap, frontZ } = venue.floorBlocks;
+  const { columns, blocksDeep, rows, seatsPerRow, rowDepth, gap, frontZ, categories } =
+    venue.floorBlocks;
+  checkCategories('floor', categories, blocksDeep);
+
   const blockWidth = seatsPerRow * SEAT_SPACING;
   const totalWidth = columns * blockWidth + (columns - 1) * gap;
 
@@ -41,18 +44,19 @@ function addFloorBlocks(builder: LayoutBuilder, venue: VenueConfig) {
       const section = `F${depth * columns + column + 1}`;
 
       for (let row = 0; row < rows; row++) {
-        startRow(builder, section, row, seatsPerRow);
+        startRow(builder, section, row, categories[depth]!, seatsPerRow);
         for (let seat = 0; seat < seatsPerRow; seat++) {
           builder.positions.push(left + (seat + 0.5) * SEAT_SPACING, 0, front + row * rowDepth);
           builder.yaws.push(0);
         }
       }
-      builder.sectionCount++;
     }
   }
 }
 
 function addStand(builder: LayoutBuilder, floor: Oval, stand: StandConfig) {
+  checkCategories(stand.id, stand.categories, Math.ceil(stand.sections / 2));
+
   // Section edges are fixed angles, so the aisles line up from front to back.
   const frontRow = measureArc(growOval(floor, stand.offset), -stand.halfAngle, stand.halfAngle);
   const edges = Array.from({ length: stand.sections + 1 }, (_, i) =>
@@ -66,6 +70,8 @@ function addStand(builder: LayoutBuilder, floor: Oval, stand: StandConfig) {
 
   for (let section = 0; section < stand.sections; section++) {
     const name = String(stand.firstSection + section);
+    const fromStage = Math.min(section, stand.sections - 1 - section);
+    const category = stand.categories[fromStage]!;
 
     rowArcs.forEach(({ oval, ruler }, row) => {
       const from = ruler.distanceAt(edges[section]!);
@@ -75,7 +81,7 @@ function addStand(builder: LayoutBuilder, floor: Oval, stand: StandConfig) {
       const firstSeat = (from + to) / 2 - ((seatCount - 1) * SEAT_SPACING) / 2;
       const height = stand.baseHeight + row * stand.rowRise;
 
-      startRow(builder, name, row, seatCount);
+      startRow(builder, name, row, category, seatCount);
       for (let seat = 0; seat < seatCount; seat++) {
         const angle = ruler.angleAt(firstSeat + seat * SEAT_SPACING);
         const { x, z } = pointOnOval(oval, angle);
@@ -83,15 +89,27 @@ function addStand(builder: LayoutBuilder, floor: Oval, stand: StandConfig) {
         builder.yaws.push(inwardYaw(oval, angle));
       }
     });
-    builder.sectionCount++;
   }
 }
 
-function startRow(builder: LayoutBuilder, section: string, row: number, seatCount: number) {
+/** Catches a mistake in the venue settings before it becomes a missing price. */
+function checkCategories(name: string, categories: readonly PriceCategoryId[], needed: number) {
+  if (categories.length !== needed) {
+    throw new Error(`${name}: expected ${needed} price categories, got ${categories.length}`);
+  }
+}
+
+function startRow(
+  builder: LayoutBuilder,
+  section: string,
+  row: number,
+  category: PriceCategoryId,
+  seatCount: number,
+) {
   builder.rows.push({
     section,
-    sectionIndex: builder.sectionCount,
     row: rowLetter(row),
+    category,
     firstSeat: builder.yaws.length,
     seatCount,
   });

@@ -1,5 +1,6 @@
 import { Canvas, type ThreeEvent } from '@react-three/fiber';
 import { Vector3 } from 'three';
+import type { PriceCategoryId } from '../venue/priceCategories';
 import { nearestSeat } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
 import { CameraRig } from './CameraRig';
@@ -22,6 +23,7 @@ interface VenueSceneProps {
   venue: VenueConfig;
   layout: SeatLayout;
   selectedSeat: number | null;
+  highlighted: PriceCategoryId | null;
   onSelectSeat: (seat: number) => void;
 }
 
@@ -29,6 +31,7 @@ export default function VenueScene({
   venue,
   layout,
   selectedSeat,
+  highlighted,
   onSelectSeat,
 }: VenueSceneProps) {
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
@@ -76,7 +79,7 @@ export default function VenueScene({
         {venue.stands.map((stand) => (
           <Stand key={stand.id} floor={venue.floor} stand={stand} />
         ))}
-        <Seats layout={layout} selectedSeat={selectedSeat} />
+        <Seats layout={layout} selectedSeat={selectedSeat} highlighted={highlighted} />
       </group>
 
       <CameraRig layout={layout} selectedSeat={selectedSeat} lookAt={LOOK_AT} />

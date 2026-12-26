@@ -1,3 +1,5 @@
+import type { PriceCategoryId } from './priceCategories';
+
 /** All distances are metres and all angles are radians. */
 
 export interface Oval {
@@ -20,6 +22,11 @@ export interface StandConfig {
   rowRise: number;
   /** The stand runs this far to each side of the point facing the stage. */
   halfAngle: number;
+  /**
+   * The category of each section, from the one nearest the stage to the one
+   * facing it. Both sides match, so this covers half of the sections.
+   */
+  categories: readonly PriceCategoryId[];
 }
 
 /** Rectangular blocks of seats on the arena floor. */
@@ -33,6 +40,8 @@ export interface FloorBlocksConfig {
   gap: number;
   /** Position of the front row, nearest the stage. */
   frontZ: number;
+  /** The category of each line of blocks, starting nearest the stage. */
+  categories: readonly PriceCategoryId[];
 }
 
 export interface VenueConfig {
@@ -41,13 +50,14 @@ export interface VenueConfig {
   floor: Oval;
   floorBlocks: FloorBlocksConfig;
   stands: readonly StandConfig[];
+  /** Ticket price in rupees for each category. */
+  prices: Readonly<Record<PriceCategoryId, number>>;
 }
 
 export interface SeatRow {
   section: string;
-  /** Position of the section within the venue, counting from zero. */
-  sectionIndex: number;
   row: string;
+  category: PriceCategoryId;
   /** Index of the first seat of this row in the layout arrays. */
   firstSeat: number;
   seatCount: number;

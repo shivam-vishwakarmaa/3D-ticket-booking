@@ -2,23 +2,28 @@ import { useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { BoxGeometry, Color, type InstancedMesh, Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { PRICE_CATEGORIES, type PriceCategoryId } from '../venue/priceCategories';
 import type { SeatLayout } from '../venue/types';
 
-/** Neighbouring sections alternate, so each one is easy to pick out. */
-const SECTION_COLORS = [new Color('#7f8fc4'), new Color('#6474ad')] as const;
-
-const SELECTED_COLOR = new Color('#ff9d1f');
+const CATEGORY_COLORS = new Map<PriceCategoryId, Color>(
+  PRICE_CATEGORIES.map(({ id, color }) => [id, new Color(color)]),
+);
+const FADED_COLOR = new Color('#2c3348');
+/** Not used by any price, so the chosen seat always stands out. */
+const SELECTED_COLOR = new Color('#2ff5d0');
 
 interface SeatsProps {
   layout: SeatLayout;
   selectedSeat: number | null;
+  /** When set, seats in every other category fade into the background. */
+  highlighted: PriceCategoryId | null;
 }
 
 /**
  * Every seat is the same shape, so the shape is sent to the graphics card once
  * and drawn thousands of times in a single draw call.
  */
-export function Seats({ layout, selectedSeat }: SeatsProps) {
+export function Seats({ layout, selectedSeat, highlighted }: SeatsProps) {
   const mesh = useRef<InstancedMesh>(null);
   const invalidate = useThree((state) => state.invalidate);
 
@@ -29,41 +34,35 @@ export function Seats({ layout, selectedSeat }: SeatsProps) {
     const seats = mesh.current;
     if (!seats) return;
 
-    const { positions, yaws, rows } = layout;
     const placement = new Object3D();
-
-    for (const { firstSeat, seatCount, sectionIndex } of rows) {
-      const color = SECTION_COLORS[sectionIndex % 2 === 0 ? 0 : 1];
-      for (let seat = firstSeat; seat < firstSeat + seatCount; seat++) {
-        placement.position.fromArray(positions, seat * 3);
-        placement.rotation.y = yaws[seat]!;
-        placement.updateMatrix();
-        seats.setMatrixAt(seat, placement.matrix);
-        seats.setColorAt(seat, color);
-      }
+    for (let seat = 0; seat < layout.count; seat++) {
+      placement.position.fromArray(layout.positions, seat * 3);
+      placement.rotation.y = layout.yaws[seat]!;
+      placement.updateMatrix();
+      seats.setMatrixAt(seat, placement.matrix);
     }
-
     seats.instanceMatrix.needsUpdate = true;
-    if (seats.instanceColor) seats.instanceColor.needsUpdate = true;
     seats.computeBoundingSphere();
     invalidate();
   }, [layout, invalidate]);
 
+  // Separate from the positions, so changing a colour does not move any seats.
   useLayoutEffect(() => {
     const seats = mesh.current;
-    if (!seats || selectedSeat === null) return;
+    if (!seats) return;
 
-    const paint = (color: Color) => {
-      seats.setColorAt(selectedSeat, color);
-      if (seats.instanceColor) seats.instanceColor.needsUpdate = true;
-      invalidate();
-    };
+    for (const { firstSeat, seatCount, category } of layout.rows) {
+      const isFaded = highlighted !== null && highlighted !== category;
+      const color = isFaded ? FADED_COLOR : CATEGORY_COLORS.get(category)!;
+      for (let seat = firstSeat; seat < firstSeat + seatCount; seat++) {
+        seats.setColorAt(seat, color);
+      }
+    }
+    if (selectedSeat !== null) seats.setColorAt(selectedSeat, SELECTED_COLOR);
 
-    const original = new Color();
-    seats.getColorAt(selectedSeat, original);
-    paint(SELECTED_COLOR);
-    return () => paint(original);
-  }, [layout, selectedSeat, invalidate]);
+    if (seats.instanceColor) seats.instanceColor.needsUpdate = true;
+    invalidate();
+  }, [layout, selectedSeat, highlighted, invalidate]);
 
   return (
     // The key makes a new mesh if the number of seats changes, as it cannot grow.

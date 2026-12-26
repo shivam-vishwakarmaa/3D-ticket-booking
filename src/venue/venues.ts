@@ -6,6 +6,13 @@ const degrees = (value: number) => (value * Math.PI) / 180;
 export const crescentArena: VenueConfig = {
   id: 'crescent-arena',
   name: 'Crescent Arena',
+  prices: {
+    front: 12_000,
+    premium: 8_000,
+    standard: 5_000,
+    value: 3_000,
+    budget: 1_500,
+  },
   floor: { radiusX: 42, radiusZ: 60 },
   floorBlocks: {
     columns: 3,
@@ -15,6 +22,7 @@ export const crescentArena: VenueConfig = {
     rowDepth: 0.9,
     gap: 3,
     frontZ: -28,
+    categories: ['front', 'premium', 'premium', 'standard'],
   },
   stands: [
     {
@@ -27,6 +35,17 @@ export const crescentArena: VenueConfig = {
       rowDepth: 0.85,
       rowRise: 0.4,
       halfAngle: degrees(125),
+      // Beside the stage is close, but the view is from the side.
+      categories: [
+        'standard',
+        'premium',
+        'premium',
+        'standard',
+        'standard',
+        'standard',
+        'value',
+        'value',
+      ],
     },
     {
       id: 'upper',
@@ -38,6 +57,18 @@ export const crescentArena: VenueConfig = {
       rowDepth: 0.85,
       rowRise: 0.55,
       halfAngle: degrees(120),
+      categories: [
+        'budget',
+        'value',
+        'value',
+        'value',
+        'value',
+        'value',
+        'budget',
+        'budget',
+        'budget',
+        'budget',
+      ],
     },
   ],
 };
