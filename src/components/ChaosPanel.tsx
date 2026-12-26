@@ -14,9 +14,11 @@ export function ChaosPanel({ layout }: { layout: SeatLayout }) {
     <section className="panel chaos-panel" id="chaos-panel" aria-labelledby="chaos-title">
       <h2 id="chaos-title">Break the network</h2>
 
+      {/* No output elements here: a label names the first form element inside it,
+          which would be the output instead of the slider. */}
       <label className="slider">
         <span>Delay</span>
-        <output>{delayMs / 1000} s</output>
+        <span>{delayMs / 1000} s</span>
         <input
           type="range"
           min={0}
@@ -29,7 +31,7 @@ export function ChaosPanel({ layout }: { layout: SeatLayout }) {
       </label>
       <label className="slider">
         <span>Lost messages</span>
-        <output>{lossPercent}%</output>
+        <span>{lossPercent}%</span>
         <input
           type="range"
           min={0}
