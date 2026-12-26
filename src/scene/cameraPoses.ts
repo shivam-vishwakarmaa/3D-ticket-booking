@@ -1,6 +1,6 @@
 import { Euler, MathUtils, Quaternion, Spherical, Vector3 } from 'three';
 import { seatPosition } from '../venue/seatQueries';
-import type { SeatLayout } from '../venue/types';
+import type { SeatLayout, VenueConfig } from '../venue/types';
 import { EYE_HEIGHT } from '../venue/viewScore';
 import { STAGE } from './dimensions';
 import type { SceneKey } from './useSceneKeys';
@@ -22,7 +22,8 @@ export const SEATED_FOV = 60;
 const MAX_TURN = MathUtils.degToRad(110);
 const MAX_LOOK_DOWN = MathUtils.degToRad(-55);
 const MAX_LOOK_UP = MathUtils.degToRad(70);
-const PERFORMER = new Vector3(0, STAGE.height + 2.5, STAGE.z);
+/** Where people look: the head of someone standing on the stage. */
+const LOOK_HEIGHT = STAGE.height + 2.5;
 
 const UP = new Vector3(0, 1, 0);
 
@@ -53,31 +54,52 @@ export function turnHeadByKey(turn: Gaze, { right, up }: SceneKey): Gaze {
 }
 
 /** How the camera may move around the arena. */
-export const ORBIT = {
-  minDistance: 25,
-  maxDistance: 280,
-  /** Stops just above the horizon, so the camera never goes underground. */
-  maxPolarAngle: Math.PI / 2 - 0.05,
-};
+export interface Orbit {
+  centre: Vector3;
+  start: Vector3;
+  minDistance: number;
+  maxDistance: number;
+  maxPolarAngle: number;
+}
 
-/** Moves the camera around `centre` after a key press. */
-export function orbitByKey(position: Vector3, centre: Vector3, key: SceneKey) {
-  const offset = new Spherical().setFromVector3(position.clone().sub(centre));
+/** The size, in metres, that these camera distances were chosen for. */
+const REFERENCE_SIZE = 102.7;
+
+/** Backs away from big venues and moves in on small ones. */
+export function orbitFor({ floor, stands }: VenueConfig): Orbit & { scale: number } {
+  const furthest = Math.max(
+    ...stands.map(({ offset, rows, rowDepth }) => offset + rows * rowDepth),
+  );
+  const scale = (floor.radiusZ + furthest) / REFERENCE_SIZE;
+  return {
+    scale,
+    centre: new Vector3(0, 4, -8 * scale),
+    start: new Vector3(70, 92, 128).multiplyScalar(scale),
+    minDistance: 25,
+    maxDistance: 280 * scale,
+    // Stops just above the horizon, so the camera never goes underground.
+    maxPolarAngle: Math.PI / 2 - 0.05,
+  };
+}
+
+/** Moves the camera around the arena after a key press. */
+export function orbitByKey(position: Vector3, orbit: Orbit, key: SceneKey) {
+  const offset = new Spherical().setFromVector3(position.clone().sub(orbit.centre));
   offset.theta += key.right * KEY_TURN;
-  offset.phi = MathUtils.clamp(offset.phi - key.up * KEY_TURN, 0.01, ORBIT.maxPolarAngle);
+  offset.phi = MathUtils.clamp(offset.phi - key.up * KEY_TURN, 0.01, orbit.maxPolarAngle);
   offset.radius = MathUtils.clamp(
     offset.radius * KEY_ZOOM ** key.closer,
-    ORBIT.minDistance,
-    ORBIT.maxDistance,
+    orbit.minDistance,
+    orbit.maxDistance,
   );
-  position.setFromSpherical(offset).add(centre);
+  position.setFromSpherical(offset).add(orbit.centre);
 }
 
 /** Sitting in a seat and looking at the performer. */
 export function seatedPose(layout: SeatLayout, seat: number): { pose: Pose; gaze: Gaze } {
   const { x, y, z } = seatPosition(layout, seat);
   const position = new Vector3(x, y + EYE_HEIGHT, z);
-  const direction = PERFORMER.clone().sub(position);
+  const direction = new Vector3(0, LOOK_HEIGHT, layout.stageZ).sub(position);
 
   const gaze = {
     yaw: Math.atan2(-direction.x, -direction.z),

@@ -1,10 +1,11 @@
 import { Canvas, type ThreeEvent } from '@react-three/fiber';
-import { Vector3 } from 'three';
+import { useMemo } from 'react';
 import type { PriceCategoryId } from '../venue/priceCategories';
 import { nearestSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
 import type { View } from '../view';
 import { CameraRig } from './CameraRig';
+import { orbitFor } from './cameraPoses';
 import { STAGE } from './dimensions';
 import { Ground } from './Ground';
 import { SeatMarkers } from './SeatMarkers';
@@ -13,8 +14,6 @@ import { SplitView } from './SplitView';
 import { Stage } from './Stage';
 import { Stand } from './Stand';
 
-const LOOK_AT = new Vector3(0, 4, -8);
-const CAMERA_START = new Vector3(70, 92, 128);
 /** Tall, narrow screens see less from side to side, so start further back. */
 const PORTRAIT_PULL_BACK = 1.5;
 /** A press that moves further than this many pixels is a drag, not a click. */
@@ -46,6 +45,7 @@ export default function VenueScene({
 }: VenueSceneProps) {
   const selectedSeat = view.type === 'seat' ? view.seat : null;
   const isComparing = view.type === 'comparison';
+  const orbit = useMemo(() => orbitFor(venue), [venue]);
 
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
     // The nearest object is reported first. Stop there, so that a click cannot
@@ -66,10 +66,11 @@ export default function VenueScene({
       frameloop="demand"
       // Very dense phone screens would otherwise draw up to nine times the pixels.
       dpr={[1, 2]}
-      camera={{ position: CAMERA_START, fov: 45, near: 0.1, far: 1000 }}
+      camera={{ position: orbit.start, fov: 45, near: 0.1, far: 1500 }}
       onCreated={({ camera, size }) => {
         if (size.width < size.height) {
-          camera.position.sub(LOOK_AT).multiplyScalar(PORTRAIT_PULL_BACK).add(LOOK_AT);
+          const { position } = camera;
+          position.sub(orbit.centre).multiplyScalar(PORTRAIT_PULL_BACK).add(orbit.centre);
         }
       }}
       // An application receives the arrow keys. A screen reader would otherwise
@@ -80,12 +81,12 @@ export default function VenueScene({
       aria-label={`3D view of ${describeView(view, venue, layout)}. Arrow keys turn it, and plus and minus zoom.`}
     >
       <color attach="background" args={['#10131c']} />
-      <fog attach="fog" args={['#10131c', 260, 560]} />
+      <fog attach="fog" args={['#10131c', 260 * orbit.scale, 560 * orbit.scale]} />
 
       <hemisphereLight args={['#aebcff', '#2a2433', 1.6]} />
       <directionalLight position={[40, 70, 50]} intensity={1.2} />
       <pointLight
-        position={[0, STAGE.rigHeight - 3, STAGE.z + 4]}
+        position={[0, STAGE.rigHeight - 3, venue.stageZ + 4]}
         color="#ffcf8a"
         intensity={1400}
         distance={90}
@@ -93,7 +94,7 @@ export default function VenueScene({
 
       <group onClick={handleClick}>
         <Ground floor={venue.floor} />
-        <Stage />
+        <Stage z={venue.stageZ} />
         {venue.stands.map((stand) => (
           <Stand key={stand.id} floor={venue.floor} stand={stand} />
         ))}
@@ -112,7 +113,7 @@ export default function VenueScene({
       <CameraRig
         layout={layout}
         selectedSeat={selectedSeat}
-        lookAt={LOOK_AT}
+        orbit={orbit}
         isPaused={isComparing}
       />
       {isComparing && <SplitView layout={layout} seats={view.seats} />}
@@ -127,6 +128,6 @@ function describeView(view: View, venue: VenueConfig, layout: SeatLayout): strin
     case 'comparison':
       return `the stage from ${view.seats.map((seat) => seatName(layout, seat)).join(' and ')}`;
     default:
-      return `${venue.name}, with curved stands around an oval floor and the stage at one end`;
+      return `${venue.name}, with the stage at one end and curved stands facing it`;
   }
 }

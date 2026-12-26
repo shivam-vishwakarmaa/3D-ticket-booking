@@ -8,7 +8,7 @@ import {
   type Gaze,
   gazeRotation,
   hopPoint,
-  ORBIT,
+  type Orbit,
   orbitByKey,
   type Pose,
   seatedPose,
@@ -32,7 +32,7 @@ interface Flight {
 interface CameraRigProps {
   layout: SeatLayout;
   selectedSeat: number | null;
-  lookAt: Vector3;
+  orbit: Orbit;
   /** True while something else is on screen, so drags should not orbit. */
   isPaused: boolean;
 }
@@ -41,7 +41,7 @@ interface CameraRigProps {
  * Owns the camera. It is always in one of three modes: orbiting the arena,
  * flying, or seated. Only one of them moves the camera at a time.
  */
-export function CameraRig({ layout, selectedSeat, lookAt, isPaused }: CameraRigProps) {
+export function CameraRig({ layout, selectedSeat, orbit: limits, isPaused }: CameraRigProps) {
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const canvasHeight = useThree((state) => state.size.height);
   const invalidate = useThree((state) => state.invalidate);
@@ -145,7 +145,7 @@ export function CameraRig({ layout, selectedSeat, lookAt, isPaused }: CameraRigP
   useSceneKeys((key) => {
     if (seated.current) lookWith((turn) => turnHeadByKey(turn, key));
     else if (orbit.current?.enabled) {
-      orbitByKey(camera.position, lookAt, key);
+      orbitByKey(camera.position, limits, key);
       orbit.current.update();
       invalidate();
     }
@@ -160,9 +160,11 @@ export function CameraRig({ layout, selectedSeat, lookAt, isPaused }: CameraRigP
   return (
     <OrbitControls
       ref={orbit}
-      target={lookAt}
+      target={limits.centre}
       enablePan={false}
-      {...ORBIT}
+      minDistance={limits.minDistance}
+      maxDistance={limits.maxDistance}
+      maxPolarAngle={limits.maxPolarAngle}
     />
   );
 }

@@ -1,6 +1,6 @@
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import type { BoughtTicket } from '../booking/bookingStore';
-import { booking, useBooking } from '../booking/useBooking';
+import { useBooking, useBookingStore } from '../booking/useBooking';
 import { formatPrice } from '../venue/priceCategories';
 import { describeSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
@@ -25,6 +25,7 @@ export function Checkout({
   onBook,
   onClose,
 }: CheckoutProps) {
+  const booking = useBookingStore();
   const { seats: heldSeats, expiresAt, requests, tickets } = useBooking();
   const [name, setName] = useState('');
 

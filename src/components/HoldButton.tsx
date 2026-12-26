@@ -1,4 +1,4 @@
-import { booking } from '../booking/useBooking';
+import { useBookingStore } from '../booking/useBooking';
 
 export type SeatStatus =
   | 'connecting'
@@ -16,6 +16,7 @@ interface HoldButtonProps {
 
 /** One button that changes, so keyboard focus is not lost after a press. */
 export function HoldButton({ seat, status }: HoldButtonProps) {
+  const booking = useBookingStore();
   const isHeld = status === 'held';
   return (
     <button

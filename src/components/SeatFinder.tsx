@@ -1,6 +1,6 @@
 import { type FormEvent, type RefObject, useRef, useState } from 'react';
 import { MAX_HELD_SEATS } from '../booking/holdStore';
-import { booking, useBooking } from '../booking/useBooking';
+import { useBooking, useBookingStore } from '../booking/useBooking';
 import { describeAngle } from '../venue/compareSeats';
 import { findSeats, type SeatGroup } from '../venue/findSeats';
 import { formatPrice, PRICE_CATEGORIES } from '../venue/priceCategories';
@@ -27,6 +27,7 @@ interface SeatFinderProps {
  * on the page while closed, so the results are still there after a look around.
  */
 export function SeatFinder({ dialog, layout, prices, onViewSeat }: SeatFinderProps) {
+  const booking = useBookingStore();
   const { isConnected, taken, seats: heldSeats, isBooking } = useBooking();
   const [partySize, setPartySize] = useState(2);
   const [maxPrice, setMaxPrice] = useState<number | null>(null);

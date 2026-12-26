@@ -10,6 +10,7 @@ export interface Oval {
 /** A curved, stepped stand that wraps around the arena floor. */
 export interface StandConfig {
   id: string;
+  name: string;
   /** Sections are numbered upwards from here, such as 101, 102, 103. */
   firstSection: number;
   sections: number;
@@ -48,6 +49,8 @@ export interface VenueConfig {
   id: string;
   name: string;
   artist: string;
+  /** Centre of the stage. It is negative, as the stage is at the -z end. */
+  stageZ: number;
   floor: Oval;
   floorBlocks: FloorBlocksConfig;
   stands: readonly StandConfig[];
@@ -74,4 +77,6 @@ export interface SeatLayout {
   /** Rotation around the y axis. Zero faces the stage end (-z). */
   yaws: Float32Array;
   rows: readonly SeatRow[];
+  /** Copied from the venue, because distances are measured to the stage. */
+  stageZ: number;
 }

@@ -44,7 +44,7 @@ export function describeSeat(layout: SeatLayout, seat: number): SeatDetails {
     else high = middle - 1;
   }
   const { section, row, category, firstSeat } = layout.rows[low]!;
-  const behindStageFront = z - (STAGE.z + STAGE.depth / 2);
+  const behindStageFront = z - (layout.stageZ + STAGE.depth / 2);
 
   return {
     section,

@@ -14,6 +14,7 @@ const layout = {
   rows,
   positions: new Float32Array(60),
   yaws: new Float32Array(20),
+  stageZ: 0,
 } satisfies SeatLayout;
 const prices = { front: 12_000, premium: 8_000, standard: 5_000, value: 3_000, budget: 1_500 };
 

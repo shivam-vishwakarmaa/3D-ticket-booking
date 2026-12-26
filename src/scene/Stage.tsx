@@ -22,12 +22,12 @@ const BEAMS = [
 ] as const;
 
 /** Everything here is positioned relative to the centre of the stage. */
-export function Stage() {
+export function Stage({ z }: { z: number }) {
   const artwork = useMemo(createScreenArtwork, []);
   useEffect(() => () => artwork.dispose(), [artwork]);
 
   return (
-    <group position={[0, 0, STAGE.z]}>
+    <group position={[0, 0, z]}>
       <mesh position={[0, STAGE.height / 2, 0]}>
         <boxGeometry args={[STAGE.width, STAGE.height, STAGE.depth]} />
         <meshStandardMaterial color="#4a5168" roughness={0.6} />

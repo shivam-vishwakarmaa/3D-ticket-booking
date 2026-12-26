@@ -61,7 +61,7 @@ function clearnessFrom(
   const rowDepth = Math.hypot(own.x - ahead.x, own.z - ahead.z);
   const { x, y, z } = seatPosition(layout, seat);
   const toStageX = -x;
-  const toStageZ = STAGE.z - z;
+  const toStageZ = layout.stageZ - z;
   const distance = Math.hypot(toStageX, toStageZ);
 
   // Looking sideways along the rows, the next head on the way is further off.

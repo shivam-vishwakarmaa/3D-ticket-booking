@@ -32,7 +32,7 @@ function areaOf({ stands }: VenueConfig, section: string): string {
   const stand = stands.find(
     ({ firstSection, sections }) => number >= firstSection && number < firstSection + sections,
   );
-  return stand ? `${stand.id[0]!.toUpperCase()}${stand.id.slice(1)} stand` : 'Floor';
+  return stand?.name ?? 'Floor';
 }
 
 export interface GridPosition {

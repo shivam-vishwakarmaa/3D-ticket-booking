@@ -1,5 +1,5 @@
 import { createSeatLayout } from '../venue/seatLayout';
-import { crescentArena } from '../venue/venues';
+import { findVenue } from '../venue/venues';
 import type { ClientMessage, ServerMessage } from './protocol';
 import { createSeatServer } from './seatServer';
 
@@ -11,10 +11,8 @@ interface Port {
   onmessage: ((event: MessageEvent<ClientMessage>) => void) | null;
 }
 
-const server = createSeatServer({
-  rows: createSeatLayout(crescentArena).rows,
-  prices: crescentArena.prices,
-});
+const venue = findVenue(self.name);
+const server = createSeatServer({ rows: createSeatLayout(venue).rows, prices: venue.prices });
 server.openDoors();
 
 function serve(port: Port) {

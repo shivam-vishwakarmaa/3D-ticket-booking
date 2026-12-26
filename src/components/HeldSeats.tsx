@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Notice } from '../booking/bookingStore';
-import { booking, useBooking, useChaos } from '../booking/useBooking';
+import { useBooking, useBookingStore, useChaos } from '../booking/useBooking';
 import { formatPrice } from '../venue/priceCategories';
 import { describeSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
@@ -22,6 +22,7 @@ export function HeldSeats({
   onCheckout,
   onShowTicket,
 }: HeldSeatsProps) {
+  const booking = useBookingStore();
   const { seats, expiresAt, notice, requests, isBooking, tickets } = useBooking();
   const { isOffline } = useChaos();
   const unconfirmed = new Set(

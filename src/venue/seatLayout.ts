@@ -26,6 +26,7 @@ export function createSeatLayout(venue: VenueConfig): SeatLayout {
     positions: Float32Array.from(builder.positions),
     yaws: Float32Array.from(builder.yaws),
     rows: builder.rows,
+    stageZ: venue.stageZ,
   };
 }
 

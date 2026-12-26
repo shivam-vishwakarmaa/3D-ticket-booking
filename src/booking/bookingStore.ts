@@ -300,6 +300,8 @@ export function createBookingStore(connection: Connection) {
   };
 }
 
+export type BookingStore = ReturnType<typeof createBookingStore>;
+
 function applyRequest(seats: readonly number[], request: SeatRequest): readonly number[] {
   switch (request.type) {
     case 'hold':
