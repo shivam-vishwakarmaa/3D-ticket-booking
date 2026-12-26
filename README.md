@@ -1,24 +1,26 @@
 # SeatStorm
 
-Book a concert seat after seeing the stage from it. Pick any seat in a 3D arena and the camera flies down and sits you in it.
+A concert ticket site where you see the stage from your exact seat before you book it. Find a concert, pick any seat in a 3D arena, and the camera flies down and sits you in it.
 
-![The arena, with every seat coloured by price](docs/arena.png)
+| Find a concert | Pick a seat |
+|---|---|
+| ![A list of concerts with search and filters](docs/concerts.png) | ![The arena, with every seat coloured by price](docs/arena.png) |
+| **See the view from it** | **Keep your tickets** |
+| ![The stage seen from section 103](docs/seat.png) | ![A list of tickets](docs/tickets.png) |
 
-There is no backend to set up. A small server runs inside the browser, sells seats to simulated buyers, and is shared by every open tab. All venues and artists are invented, and nothing is really sold.
+There is no backend to set up. A small server for each concert runs inside the browser, sells seats to simulated buyers, and is shared by every open tab. All venues and artists are invented, and nothing is really sold.
 
 ## Things to try
 
-1. **Sit down.** Click any seat, then drag to look around.
+1. **Sit down.** Choose a concert and click any seat, then drag to look around.
 2. **Compare two seats.** The screen splits, and a sentence sums up what the extra money buys.
 3. **Fight yourself for a seat.** Open two tabs side by side and hold the same seat in both. Only one gets it.
 4. **Break the network.** Lose half of the messages, shuffle the rest, and hold some seats. Then go offline, hold one more, and come back.
 5. **Put the mouse away.** Everything also works with only a keyboard, through *Browse by section*.
 
-| The view from a seat | Two seats compared |
+| Two seats compared | A broken network |
 |---|---|
-| ![The stage seen from section 103](docs/seat.png) | ![A split screen with the view from two seats](docs/compare.png) |
-
-![Four seats being held while half of the messages are lost](docs/network.png)
+| ![A split screen with the view from two seats](docs/compare.png) | ![Four seats being held while half of the messages are lost](docs/network.png) |
 
 ## Run it
 
@@ -45,7 +47,7 @@ The browser tests use Edge on Windows. On other systems, run `npx playwright ins
 ```mermaid
 flowchart LR
   subgraph Tab
-    UI[React and the 3D scene] <--> Store[Booking store]
+    UI[Pages and the 3D scene] <--> Store[Booking store]
     Store <--> Chaos[Broken network]
   end
   Chaos <--> Server
@@ -78,19 +80,25 @@ A laptop with integrated Intel graphics holds 60 frames per second in all three 
 - **Order is restored.** Updates are numbered too. Early ones wait for the missing one, and if it never comes the app asks for a fresh copy.
 - **Refreshing is safe.** Held seats, their countdown and tickets come back.
 
+### Pages without a router library
+
+The address alone decides what is shown, including the search, the filters and the sort order. So refreshing, the Back button and shared links all work without extra code. A link can even point at the view from one seat.
+
 ### Usable without seeing the 3D scene
 
 A canvas is only a picture to a screen reader, so there is a second way to choose a seat: a map of each section, made of real buttons that say "Row C, Seat 15, free". It is a single Tab stop, with the arrow keys moving inside it. Without 3D support, the rest of the app keeps working.
 
-### Adding a venue
+### Adding a concert or a venue
+
+A concert is one object in [`src/concerts/concerts.ts`](src/concerts/concerts.ts). Its poster is drawn by code, and appears both on its card and on the stage screens in 3D.
 
 A venue is one object in [`src/venue/venues.ts`](src/venue/venues.ts). Its seats, stands, prices, camera and section maps all follow from those numbers.
 
 ## Tests
 
-- **Unit tests** cover the seat layout, prices, view scores, booking rules and server.
+- **Unit tests** cover searching, routing, the seat layout, prices, view scores, booking rules and server.
 - **Storm tests** connect the real app code to the real server through a network that loses half of the messages, while pressing buttons and refreshing at random. Afterwards both must agree, with every ticket accounted for.
-- **Browser tests** cover booking by keyboard, two people racing for a seat, going offline, phones, and automatic accessibility checks.
+- **Browser tests** cover searching, booking by keyboard, cancelling, two people racing for a seat, going offline, phones, and automatic accessibility checks.
 
 The storm tests found bugs that nothing else did. One example is losing tickets when the page was refreshed twice in quick succession.
 
@@ -98,6 +106,8 @@ The storm tests found bugs that nothing else did. One example is losing tickets 
 
 | Folder | What is inside |
 |---|---|
+| `src/pages` | The concerts, one concert, and your tickets |
+| `src/concerts` | The concerts, their posters, search and sorting |
 | `src/venue` | Seat positions, prices, view scores and search, with no React or Three.js |
 | `src/scene` | The 3D scene and camera |
 | `src/booking` | The booking store, retries and the broken network |
@@ -108,6 +118,7 @@ The storm tests found bugs that nothing else did. One example is losing tickets 
 ## Known limits
 
 - The server lives in one browser, so people on different computers do not share seats. Only `connectToServer` in `src/booking/connection.ts` would need to change for a real one.
+- Tickets belong to one browser tab and are forgotten when it closes. There are no accounts.
 - In browsers without `SharedWorker`, each tab gets a server of its own.
 - Accessibility has been checked with a keyboard and automatic tools, but not yet with a screen reader.
 
