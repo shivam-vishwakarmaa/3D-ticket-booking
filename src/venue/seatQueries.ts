@@ -52,6 +52,12 @@ export function describeSeat(layout: SeatLayout, seat: number): SeatDetails {
   };
 }
 
+/** Such as "107, Row K, Seat 1". */
+export function seatName(layout: SeatLayout, seat: number): string {
+  const { section, row, number } = describeSeat(layout, seat);
+  return `${section}, Row ${row}, Seat ${number}`;
+}
+
 /** The closest seat to a point, or null if none is within reach. */
 export function nearestSeat(layout: SeatLayout, point: Point, reach: number): number | null {
   const { positions, count } = layout;

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Notice } from '../booking/bookingStore';
-import { booking, useBooking } from '../booking/useBooking';
+import { booking, useBooking, useChaos } from '../booking/useBooking';
 import { formatPrice } from '../venue/priceCategories';
-import { describeSeat } from '../venue/seatQueries';
+import { describeSeat, seatName } from '../venue/seatQueries';
 import type { SeatLayout, VenueConfig } from '../venue/types';
 import { Countdown } from './Countdown';
 
@@ -14,7 +14,11 @@ interface HeldSeatsProps {
 
 /** The seats being held, their total price and the time left to book them. */
 export function HeldSeats({ layout, prices, onViewSeat }: HeldSeatsProps) {
-  const { seats, expiresAt, notice } = useBooking();
+  const { seats, expiresAt, notice, requests } = useBooking();
+  const { isOffline } = useChaos();
+  const unconfirmed = new Set(
+    requests.filter(({ status }) => status === 'waiting').map(({ seat }) => seat),
+  );
   // Phones start with the list closed, to leave room for the arena.
   const [startsOpen] = useState(() => window.matchMedia('(min-width: 48rem)').matches);
 
@@ -29,6 +33,11 @@ export function HeldSeats({ layout, prices, onViewSeat }: HeldSeatsProps) {
     <>
       {/* Always on the page, because screen readers only announce changes to it. */}
       <div className="dock-status" role="status">
+        {isOffline && (
+          <p className="panel notice">
+            You are offline. Your changes will be sent when you are back.
+          </p>
+        )}
         {notice && (
           <div className="panel notice">
             <p>{explain(notice, layout)}</p>
@@ -49,11 +58,13 @@ export function HeldSeats({ layout, prices, onViewSeat }: HeldSeatsProps) {
           </summary>
           <ul>
             {held.map(({ seat, name, price }) => (
-              <li key={seat}>
+              <li key={seat} className={unconfirmed.has(seat) ? 'unconfirmed' : undefined}>
                 <button
                   type="button"
                   className="text-button held-seat-name"
-                  aria-label={`View from section ${name}`}
+                  aria-label={`View from section ${name}${
+                    unconfirmed.has(seat) ? ', not confirmed yet' : ''
+                  }`}
                   onClick={() => onViewSeat(seat)}
                 >
                   {name}
@@ -74,11 +85,6 @@ export function HeldSeats({ layout, prices, onViewSeat }: HeldSeatsProps) {
       )}
     </>
   );
-}
-
-function seatName(layout: SeatLayout, seat: number): string {
-  const { section, row, number } = describeSeat(layout, seat);
-  return `${section}, Row ${row}, Seat ${number}`;
 }
 
 function explain(notice: Notice, layout: SeatLayout): string {

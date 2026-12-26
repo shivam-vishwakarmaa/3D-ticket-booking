@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { BookingState } from './booking/bookingStore';
 import { MAX_HELD_SEATS } from './booking/holdStore';
-import { booking, useBooking } from './booking/useBooking';
+import { CALM } from './booking/chaos';
+import { booking, useBooking, useChaos } from './booking/useBooking';
+import { ChaosPanel } from './components/ChaosPanel';
 import { HeldSeats } from './components/HeldSeats';
 import { PriceGuide } from './components/PriceGuide';
 import { SeatPanel, type SeatStatus } from './components/SeatPanel';
@@ -18,7 +20,9 @@ export function App() {
   const layout = useMemo(() => createSeatLayout(venue), [venue]);
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [highlighted, setHighlighted] = useState<PriceCategoryId | null>(null);
+  const [isChaosOpen, setIsChaosOpen] = useState(false);
   const bookingState = useBooking();
+  const isCalm = shallowEqual(useChaos(), CALM);
   const { isConnected, taken, seats: heldSeats } = bookingState;
   const seat = selectedSeat === null ? null : describeSeat(layout, selectedSeat);
 
@@ -34,6 +38,15 @@ export function App() {
     <div className="app">
       <header className="app-header">
         <p className="wordmark">SeatStorm</p>
+        <button
+          type="button"
+          className="button button-quiet button-small"
+          aria-expanded={isChaosOpen}
+          aria-controls="chaos-panel"
+          onClick={() => setIsChaosOpen(!isChaosOpen)}
+        >
+          {isCalm ? 'Break the network' : 'Network is broken'}
+        </button>
       </header>
       <main className="app-main">
         <div className="scene">
@@ -69,6 +82,8 @@ export function App() {
           </div>
         )}
 
+        {isChaosOpen && <ChaosPanel layout={layout} />}
+
         <div className="dock">
           {!seat && (
             <PriceGuide
@@ -83,6 +98,10 @@ export function App() {
       </main>
     </div>
   );
+}
+
+function shallowEqual<T extends object>(a: T, b: T): boolean {
+  return (Object.keys(a) as (keyof T)[]).every((key) => a[key] === b[key]);
 }
 
 function seatStatus({ isConnected, taken, seats }: BookingState, seat: number): SeatStatus {
