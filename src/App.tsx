@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { BookingState } from './booking/bookingStore';
 import { CALM } from './booking/chaos';
 import { MAX_HELD_SEATS } from './booking/holdStore';
@@ -8,6 +8,7 @@ import { Comparison } from './components/Comparison';
 import { HeldSeats } from './components/HeldSeats';
 import type { SeatStatus } from './components/HoldButton';
 import { PriceGuide } from './components/PriceGuide';
+import { SeatFinder } from './components/SeatFinder';
 import { SeatPanel } from './components/SeatPanel';
 import type { PriceCategoryId } from './venue/priceCategories';
 import { createSeatLayout } from './venue/seatLayout';
@@ -24,6 +25,7 @@ export function App() {
   const [view, setView] = useState<View>(ARENA);
   const [highlighted, setHighlighted] = useState<PriceCategoryId | null>(null);
   const [isChaosOpen, setIsChaosOpen] = useState(false);
+  const finder = useRef<HTMLDialogElement>(null);
   const booking = useBooking();
   const isCalm = shallowEqual(useChaos(), CALM);
 
@@ -75,6 +77,13 @@ export function App() {
               <h1>See the view before you book the seat.</h1>
               <p>Click any seat to sit in it. Drag to turn the arena, scroll or pinch to zoom.</p>
             </div>
+            <button
+              type="button"
+              className="button"
+              onClick={() => finder.current?.showModal()}
+            >
+              Find the best seats
+            </button>
           </div>
         )}
         {view.type === 'choosing' && (
@@ -109,6 +118,13 @@ export function App() {
           />
         )}
 
+        <SeatFinder
+          key={venue.id}
+          dialog={finder}
+          layout={layout}
+          prices={venue.prices}
+          onViewSeat={pick}
+        />
         {isChaosOpen && <ChaosPanel layout={layout} />}
 
         <div className="dock">

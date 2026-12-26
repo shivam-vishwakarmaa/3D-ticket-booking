@@ -241,6 +241,70 @@ p {
   text-wrap: pretty;
 }
 
+.finder {
+  width: min(30rem, 100% - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 1.25rem;
+  background: var(--night);
+  color: var(--text);
+}
+
+.finder::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.finder h2 {
+  font-size: 1.25rem;
+}
+
+.finder form {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.finder label {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.finder select {
+  min-height: 2.75rem;
+  border: 1px solid var(--text-muted);
+  border-radius: 0.5rem;
+  padding: 0 0.625rem;
+  background: var(--night-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.finder-results {
+  display: grid;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.finder-results li {
+  display: grid;
+  gap: 0.25rem;
+  border-top: 1px solid var(--line);
+  padding: 0.875rem 0;
+}
+
+.finder-results h3 {
+  font-size: 1rem;
+}
+
+.finder-results .actions {
+  margin-top: 0.375rem;
+}
+
 /* A column of panels on the right. Gaps let clicks through to the arena. */
 .dock {
   position: absolute;

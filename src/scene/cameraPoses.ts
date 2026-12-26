@@ -1,6 +1,7 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { seatPosition } from '../venue/seatQueries';
 import type { SeatLayout } from '../venue/types';
+import { EYE_HEIGHT } from '../venue/viewScore';
 import { STAGE } from './dimensions';
 
 /** Where the camera is, where it points and how wide it sees. */
@@ -16,8 +17,6 @@ export interface Gaze {
   pitch: number;
 }
 
-/** Eye level of a seated adult. */
-const EYE_HEIGHT = 1.2;
 export const SEATED_FOV = 60;
 const MAX_TURN = MathUtils.degToRad(110);
 const MAX_LOOK_DOWN = MathUtils.degToRad(-55);
