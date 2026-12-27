@@ -2,6 +2,8 @@
 
 A concert ticket site where you see the stage from your exact seat before you book it. Find a concert, pick any seat in a 3D arena, and the camera flies down and sits you in it.
 
+**[Try it live](https://shivam-vishwakarmaa.github.io/3D-ticket-booking/)**
+
 | Find a concert | Pick a seat |
 |---|---|
 | ![A list of concerts with search and filters](docs/concerts.png) | ![The arena, with every seat coloured by price](docs/arena.png) |
