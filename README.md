@@ -117,10 +117,18 @@ The storm tests found bugs that nothing else did. One example is losing tickets 
 
 ## Known limits
 
-- The server lives in one browser, so people on different computers do not share seats. Only `connectToServer` in `src/booking/connection.ts` would need to change for a real one.
+- The server lives in one browser, so two people on different computers could both book the same seat. [Using a real backend](#using-a-real-backend) lists what is missing.
 - Tickets belong to one browser tab and are forgotten when it closes. There are no accounts.
 - In browsers without `SharedWorker`, each tab gets a server of its own.
 - Accessibility has been checked with a keyboard and automatic tools, but not yet with a screen reader.
+
+## Using a real backend
+
+The app only talks to the server through `connectToServer` in `src/booking/connection.ts`, so that is where a network connection would go. The app already undoes a hold when the server refuses it, and safely repeats lost requests. These parts would be new:
+
+- **A shared server and database.** A unique constraint on concert and seat would stop the same seat from being sold twice, even with several servers running.
+- **Accounts**, so that tickets belong to a person and not to a browser tab.
+- **A countdown based on the server's clock.** It uses the device's clock today, which is only safe because the server runs on the same device.
 
 ## Built with
 

@@ -7,7 +7,8 @@ export interface Connection {
 
 /**
  * Starts the pretend seat server, or joins it if another tab already has.
- * Replacing this one function is enough to talk to a real server instead.
+ * A connection to a real server would go here. The README lists what else
+ * that would need.
  */
 export function connectToServer(concertId: string): Connection {
   const port = openPort(concertId);
